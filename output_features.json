@@ -1,0 +1,17 @@
+{
+  "scr_count": 17,
+  "scr_amp_mean": 0.0008717149530131282,
+  "scr_amp_max": 0.0023058520870918725,
+  "scl_mean": 0.08015684966108085,
+  "scl_slope": -2.038157381141375e-05,
+  "hr_mean": 72.84172661870504,
+  "ibi_mean": 823.7037037037037,
+  "rmssd": 394.06924015677225,
+  "pnn50": 83.01886792452831,
+  "lf_hf_ratio": 0.9849971001930456,
+  "activity_magnitude": 1.0405173123482607,
+  "jerk_variance": 1.0921968589216096,
+  "orientation_stability": 0.00019465087031040527,
+  "ppg_quality_score": 0.2,
+  "motion_contaminated": 0
+}
