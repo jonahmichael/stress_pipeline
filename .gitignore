@@ -1,0 +1,8 @@
+venv
+__pycache__
+/*.pyc
+.DS_Store
+
+
+# Ignore the .env file if it contains sensitive information
+.env
