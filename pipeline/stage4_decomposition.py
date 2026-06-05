@@ -14,28 +14,36 @@ from pipeline.stage3_artifacts import run_stage3
 def decompose_eda(eda_clean, fs=FS_EDA):
     """
     Decompose EDA into tonic (SCL) and phasic (SCR) components.
-    Uses a simple moving-average baseline for SCL, then SCR = EDA - SCL.
-    Falls back gracefully if cvxEDA is not installed.
+    Uses cvxEDA if available, falls back to moving-average.
     """
+    import sys, io
+
     try:
         import cvxeda
-        # cvxEDA expects signal in seconds, mean-subtracted
-        yn = (eda_clean - eda_clean.mean()) / eda_clean.std()
+        yn    = (eda_clean - eda_clean.mean()) / eda_clean.std()
         delta = 1.0 / fs
+
+        # suppress cvxEDA optimizer iteration output
+        old_stdout = sys.stdout
+        sys.stdout = io.StringIO()
         [r, p, t, l, d, e, obj] = cvxeda.cvxEDA(yn, delta)
-        scr = r        # phasic
-        scl = t + l    # tonic
+        sys.stdout = old_stdout
+
+        scr    = r
+        scl    = t + l
         method = 'cvxEDA'
+
     except Exception:
-        # fallback: moving average for tonic, residual for phasic
-        window = int(fs * 20)   # 20-second window for tonic
+        old_stdout = sys.stdout  # restore in case exception happened mid-suppress
+        sys.stdout = old_stdout
+
+        window = int(fs * 20)
         if window > len(eda_clean):
             window = len(eda_clean)
-        # pad and compute moving average
-        pad    = np.pad(eda_clean, (window//2, window//2), mode='edge')
-        scl    = np.convolve(pad, np.ones(window)/window, mode='valid')
-        scl    = scl[:len(eda_clean)]
-        scr    = eda_clean - scl
+        pad = np.pad(eda_clean, (window//2, window//2), mode='edge')
+        scl = np.convolve(pad, np.ones(window)/window, mode='valid')
+        scl = scl[:len(eda_clean)]
+        scr = eda_clean - scl
         method = 'moving-average fallback'
 
     print(f'EDA decomposition method : {method}')
@@ -43,7 +51,6 @@ def decompose_eda(eda_clean, fs=FS_EDA):
     print(f'  SCR range : {scr.min():.6f} -> {scr.max():.6f}')
     print(f'  SCR std   : {scr.std():.6f}')
     return scl, scr
-
 
 def extract_scr_features(scr, fs=FS_EDA, min_amplitude=0.0001):
     """

@@ -7,6 +7,7 @@ from pipeline.stage2_filtering import run_stage2
 from pipeline.stage3_artifacts import run_stage3
 from pipeline.stage4_decomposition import run_stage4
 from pipeline.stage5_segmentation import run_stage5
+from models.xgboost_stress import predict_single
 
 
 class NaNEncoder(json.JSONEncoder):
@@ -27,7 +28,7 @@ def run_pipeline(verbose=True):
     s4 = run_stage4(s3)
     s5 = run_stage5(s4)
 
-    features = s5['features_raw']
+    features   = s5['features_raw']
     validation = s5['validation']
 
     if verbose:
@@ -40,13 +41,27 @@ def run_pipeline(verbose=True):
         print(f"  NaN count        : {s5['n_nan']}")
         print('='*55)
 
-    return features, validation
+    # --- Stress classification ---
+    print('\n' + '='*55)
+    print('STRESS CLASSIFICATION')
+    print('='*55)
+
+    label, prob = predict_single(features)
+
+    if validation['issues']:
+        print(f"  Note: signal quality issues present — "
+              f"prediction confidence may be lower")
+        print(f"  Issues: {validation['issues']}")
+
+    print('='*55)
+
+    return features, validation, label, prob
 
 
 if __name__ == '__main__':
-    features, validation = run_pipeline()
+    features, validation, label, prob = run_pipeline()
 
-    # save features to JSON for inspection
+    # save features
     with open('output_features.json', 'w') as f:
         json.dump(features, f, indent=2, cls=NaNEncoder)
     print('\nFeatures saved to output_features.json')
