@@ -27,9 +27,9 @@ def compute_edaqi(eda, temp_1, temp_2, motion_mask, window_times,
     Weights: w1=0.5, w2=0.4, w3=0.1
     Window quality: EDAQI >= 60 = good
     """
-    win      = int(window_sec * fs)
-    w1, w2, w3 = 0.5, 0.4, 0.1
-    n_windows  = len(motion_mask)
+    win         = int(window_sec * fs)
+    w1, w2, w3  = 0.5, 0.4, 0.1
+    n_windows   = len(motion_mask)
 
     edaqi_scores = []
     good_mask    = []
@@ -45,11 +45,11 @@ def compute_edaqi(eda, temp_1, temp_2, motion_mask, window_times,
         SA        = min(1.0, fast_drop)
 
         # ── Temperature artifact (TR_T) ───────────────────────────
-        t1_seg  = temp_1[start:end]
-        t2_seg  = temp_2[start:end]
-        dt1     = abs(float(t1_seg.max() - t1_seg.min())) if len(t1_seg) > 1 else 0.0
-        dt2     = abs(float(t2_seg.max() - t2_seg.min())) if len(t2_seg) > 1 else 0.0
-        TR_T    = 1.0 if (dt1 > temp_thresh or dt2 > temp_thresh) else 0.0
+        t1_seg = temp_1[start:end]
+        t2_seg = temp_2[start:end]
+        dt1    = abs(float(t1_seg.max() - t1_seg.min())) if len(t1_seg) > 1 else 0.0
+        dt2    = abs(float(t2_seg.max() - t2_seg.min())) if len(t2_seg) > 1 else 0.0
+        TR_T   = 1.0 if (dt1 > temp_thresh or dt2 > temp_thresh) else 0.0
 
         # ── Motion artifact (TR_M) ────────────────────────────────
         TR_M = 1.0 if motion_mask[i] else 0.0
@@ -74,21 +74,20 @@ def compute_edaqi(eda, temp_1, temp_2, motion_mask, window_times,
           f'{"TR_M":>5}  {"TR_T":>5}  {"Status"}')
     print(f'  {"-"*55}')
 
-    # recompute for printing
     for i in range(n_windows):
-        start   = i * win
-        end     = min(start + win, len(eda))
-        seg_eda = eda[start:end]
-        d1      = np.diff(seg_eda) * fs
+        start     = i * win
+        end       = min(start + win, len(eda))
+        seg_eda   = eda[start:end]
+        d1        = np.diff(seg_eda) * fs
         fast_drop = np.sum(d1 < -0.05) / max(len(d1), 1)
-        SA_p    = min(1.0, fast_drop)
-        TR_M_p  = 1.0 if motion_mask[i] else 0.0
-        t1_seg  = temp_1[start:end]
-        t2_seg  = temp_2[start:end]
-        dt1     = abs(float(t1_seg.max() - t1_seg.min())) if len(t1_seg) > 1 else 0.0
-        dt2     = abs(float(t2_seg.max() - t2_seg.min())) if len(t2_seg) > 1 else 0.0
-        TR_T_p  = 1.0 if (dt1 > temp_thresh or dt2 > temp_thresh) else 0.0
-        status  = 'good ✓' if good_mask[i] else 'BAD ⚠'
+        SA_p      = min(1.0, fast_drop)
+        TR_M_p    = 1.0 if motion_mask[i] else 0.0
+        t1_seg    = temp_1[start:end]
+        t2_seg    = temp_2[start:end]
+        dt1       = abs(float(t1_seg.max() - t1_seg.min())) if len(t1_seg) > 1 else 0.0
+        dt2       = abs(float(t2_seg.max() - t2_seg.min())) if len(t2_seg) > 1 else 0.0
+        TR_T_p    = 1.0 if (dt1 > temp_thresh or dt2 > temp_thresh) else 0.0
+        status    = 'good ✓' if good_mask[i] else 'BAD ⚠'
         print(f'  {i:<5}  {window_times[i]:>8.1f}  '
               f'{edaqi_scores[i]:>7.1f}  {SA_p:>5.2f}  '
               f'{TR_M_p:>5.0f}  {TR_T_p:>5.0f}  {status}')
@@ -104,7 +103,6 @@ def interpolate_bad_windows(eda, good_mask, fs, window_sec=5.0):
     """
     win       = int(window_sec * fs)
     eda_clean = eda.copy()
-
     clean_idx = []
     bad_idx   = []
 
@@ -151,9 +149,14 @@ def bomp_decompose(eda_filt, fs, min_amp=0.05, n_atoms=20):
     """
     Batch Orthogonal Matching Pursuit (BOMP) decomposition.
     Fits a dictionary of time-shifted Bateman atoms to the EDA signal.
+
+    Key fix: SCL floored at 0 — tonic component cannot be negative.
+    Negative SCL means BOMP over-subtracted phasic components,
+    which breaks the delta-based SCL stress rule downstream.
+
     Returns:
         scr_signal : phasic component (sum of fitted atoms)
-        scl_signal : tonic component (EDA - SCR)
+        scl_signal : tonic component (EDA - SCR, floored at 0)
         scr_events : list of (time_s, amplitude) per detected SCR
     """
     atom     = build_bateman_atom(fs)
@@ -180,26 +183,26 @@ def bomp_decompose(eda_filt, fs, min_amp=0.05, n_atoms=20):
             break
 
         # Amplitude: least squares fit of atom at best_pos
-        seg       = residual[best_pos:best_pos + atom_len]
-        amp       = float(np.dot(seg, atom) / (np.dot(atom, atom) + 1e-10))
+        seg = residual[best_pos:best_pos + atom_len]
+        amp = float(np.dot(seg, atom) / (np.dot(atom, atom) + 1e-10))
 
         if amp < min_amp:
             break
 
         # Subtract fitted atom from residual
-        end = min(best_pos + atom_len, n)
+        end          = min(best_pos + atom_len, n)
         contribution = amp * atom[:end - best_pos]
         residual[best_pos:end]   -= contribution
         scr_signal[best_pos:end] += contribution
 
         scr_events.append((float(best_pos / fs), round(amp, 5)))
 
-    # Tonic = EDA - phasic
+    # Tonic = EDA - phasic  (floor at 0 — SCL cannot be negative)
     scl_signal = eda_filt - scr_signal
+    scl_signal = np.maximum(scl_signal, 0.0)
 
     print(f'\n  [BOMP]  Atoms fitted           : {len(scr_events)}')
-    print(f'          SCR events (≥{min_amp} µS) : '
-          f'{len(scr_events)}')
+    print(f'          SCR events (≥{min_amp} µS) : {len(scr_events)}')
     if scr_events:
         amps = [e[1] for e in scr_events]
         print(f'          Amp range              : '
@@ -248,7 +251,7 @@ def run_stage2b(stage2a_out):
     window_times = stage2a_out['window_times']
     time         = stage2a_out['time']
 
-    # ── Step 1: Temperature artifact flagging + EDAQI ─────────────
+    # ── Step 1: EDAQI ─────────────────────────────────────────────
     edaqi_scores, good_mask = compute_edaqi(
         eda, temp_1, temp_2, motion_mask, window_times, fs
     )
