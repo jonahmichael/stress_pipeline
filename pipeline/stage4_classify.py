@@ -9,7 +9,7 @@ from pipeline.stage1_motion import run_stage1
 from pipeline.stage2a_ppg import run_stage2a
 from pipeline.stage2b_eda import run_stage2b
 from pipeline.stage3_baseline import run_stage3
-from threshold_stress import predict_stress, load_baseline
+from models.threshold_stress import predict_stress, load_baseline
 
 
 def assemble_features(stage3_out):

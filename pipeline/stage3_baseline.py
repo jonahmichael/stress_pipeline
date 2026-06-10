@@ -8,7 +8,7 @@ from pipeline.stage1_motion import run_stage1
 from pipeline.stage2a_ppg import run_stage2a
 from pipeline.stage2b_eda import run_stage2b
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(__file__)), 'models'))
-from threshold_stress import save_baseline, load_baseline
+from models.threshold_stress import save_baseline, load_baseline
 
 
 def run_stage3(stage2b_out):
