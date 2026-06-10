@@ -1,5 +1,7 @@
 # live/run_live.py
-# Record 3 minutes → save CSVs → run new pipeline → save full log as JSON
+# Phase 1: record 60s baseline → Stage 0→3
+# Phase 2: record 120s stress  → Stage 0→4 with saved baseline
+# Both saved to same session folder, separate CSV subfolders
 
 import os
 import sys
@@ -13,53 +15,51 @@ import numpy as np
 from live.emotibit_capture import detect_emotibit, capture_session
 from models.threshold_stress import load_baseline
 
-BASE_PATH      = r'D:\Emotibit-Data\live_sessions'
-RECORD_SECONDS = 180   # 3 minutes
+BASE_PATH        = r'D:\Emotibit-Data\live_sessions'
+BASELINE_SECONDS = 60
+STRESS_SECONDS   = 120
 
 
 # ── Logging helper ────────────────────────────────────────────────────────────
 
 class SessionLogger:
-    """
-    Captures everything printed to terminal AND stores structured data.
-    Call .log(msg) instead of print() inside the pipeline wrapper.
-    Saves full JSON at the end.
-    """
-    def __init__(self, save_path):
-        self.save_path  = save_path
-        self.lines      = []         # raw terminal lines
-        self.started_at = datetime.datetime.now().isoformat()
+    def __init__(self, session_path):
+        self.session_path = session_path
+        self.lines        = []
+        self.started_at   = datetime.datetime.now().isoformat()
 
     def log(self, msg=''):
         print(msg)
-        self.lines.append(msg)
+        self.lines.append(str(msg))
 
-    def save(self, result_dict):
+    def save(self, result_dict, phase):
         session_code = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
         payload = {
             'session_code'  : session_code,
+            'phase'         : phase,
             'started_at'    : self.started_at,
             'completed_at'  : datetime.datetime.now().isoformat(),
-            'record_seconds': RECORD_SECONDS,
-            'data_path'     : self.save_path,
+            'session_path'  : self.session_path,
             'result'        : result_dict,
             'terminal_log'  : self.lines,
         }
 
         log_dir  = os.path.join(BASE_PATH, 'logs')
         os.makedirs(log_dir, exist_ok=True)
-        log_path = os.path.join(log_dir, f'session_{session_code}.json')
+        log_path = os.path.join(
+            log_dir, f'session_{phase}_{session_code}.json'
+        )
 
         with open(log_path, 'w') as f:
             json.dump(payload, f, indent=2)
 
-        print(f'\n  [LOG]  Session log saved → {log_path}')
+        print(f'\n  [LOG]  {phase} log saved → {log_path}')
         return log_path
 
 
-# ── Serialisation helper ──────────────────────────────────────────────────────
+# ── Serialisation ─────────────────────────────────────────────────────────────
 
-def _serialise(v):
+def _s(v):
     if isinstance(v, float) and (np.isnan(v) or np.isinf(v)):
         return None
     if isinstance(v, np.integer):  return int(v)
@@ -69,130 +69,206 @@ def _serialise(v):
     return v
 
 
-# ── Pipeline runner ───────────────────────────────────────────────────────────
+# ── Config override ───────────────────────────────────────────────────────────
 
-def run_pipeline(session_path, logger):
-    """
-    Override config paths then run Stage 0 → 4.
-    Returns result dict for JSON log.
-    """
+def set_config(folder):
     import config
-    config.EDA_FILE = os.path.join(session_path, 'eda_temp_emotibit.csv')
-    config.PPG_FILE = os.path.join(session_path, 'ppg_emotibit.csv')
-    config.IMU_FILE = os.path.join(session_path, 'acc_n_gyro.csv')
+    config.EDA_FILE = os.path.join(folder, 'eda_temp_emotibit.csv')
+    config.PPG_FILE = os.path.join(folder, 'ppg_emotibit.csv')
+    config.IMU_FILE = os.path.join(folder, 'acc_n_gyro.csv')
+    return config
+
+
+# ── Phase 1: Baseline ─────────────────────────────────────────────────────────
+
+def run_baseline_phase(board, session_path, logger):
+    baseline_path = os.path.join(session_path, 'baseline')
+    os.makedirs(baseline_path, exist_ok=True)
 
     logger.log('\n' + '='*60)
-    logger.log('  PIPELINE: Starting on captured session')
-    logger.log(f'  EDA : {config.EDA_FILE}')
-    logger.log(f'  PPG : {config.PPG_FILE}')
-    logger.log(f'  IMU : {config.IMU_FILE}')
+    logger.log('  PHASE 1 — BASELINE CAPTURE')
+    logger.log('  Sit still, relax, breathe normally')
+    logger.log(f'  Duration: {BASELINE_SECONDS}s')
     logger.log('='*60)
+
+    input('\n  Press Enter when ready to start baseline recording...')
+
+    result = capture_session(
+        board, baseline_path,
+        duration_seconds=BASELINE_SECONDS,
+        label='baseline'
+    )
+
+    if result is None:
+        logger.log('  ⚠ Baseline capture failed.')
+        return None
+
+    logger.log(f'  ✓ Baseline saved → {baseline_path}')
+
+    # ── Run Stage 0→3 ─────────────────────────────────────────────
+    set_config(baseline_path)
 
     from pipeline.stage0_alignment import run_stage0
     from pipeline.stage1_motion    import run_stage1
     from pipeline.stage2a_ppg      import run_stage2a
     from pipeline.stage2b_eda      import run_stage2b
     from pipeline.stage3_baseline  import run_stage3
-    from pipeline.stage4_classify  import run_stage4
+    from pipeline.plot_morphology  import plot_morphology
 
     s0  = run_stage0()
     s1  = run_stage1(s0)
     s2a = run_stage2a(s1)
     s2b = run_stage2b(s2a)
-    s3  = run_stage3(s2b)
-    s4  = run_stage4(s3)
 
-    # ── Build result dict ─────────────────────────────────────────
-    hrv      = s4['hrv_features']
-    eda_feat = s4['eda_features']
-    baseline = s4.get('baseline', {})
+    # morphology plot for baseline
+    plot_morphology(
+        s2b,
+        save_dir=session_path,
+        label='baseline'
+    )
 
-    result = {
-        'label'      : int(s4['label']),
-        'verdict'    : 'STRESS' if s4['label'] == 1 else 'CALM',
-        'confidence' : round(float(s4['confidence']), 4),
-        'features'   : {k: _serialise(v) for k, v in s4['features'].items()},
-        'baseline'   : {k: _serialise(v) for k, v in baseline.items()},
-        'per_feature_verdict': {
-            k: str(v) for k, v in s4['detail'].items()
-        },
-        'hrv': {
-            'hr_mean'    : _serialise(hrv.get('hr_mean')),
-            'rmssd'      : _serialise(hrv.get('rmssd')),
-            'pnn50'      : _serialise(hrv.get('pnn50')),
-            'lf_hf_ratio': _serialise(hrv.get('lf_hf_ratio')),
-        },
-        'eda': {
-            'scl_mean'    : _serialise(eda_feat.get('scl_mean')),
-            'scl_slope'   : _serialise(eda_feat.get('scl_slope')),
-            'scr_count'   : _serialise(eda_feat.get('scr_count')),
-            'scr_amp_mean': _serialise(eda_feat.get('scr_amp_mean')),
-            'scr_amp_max' : _serialise(eda_feat.get('scr_amp_max')),
-        },
-        'motion': {
-            'motion_windows'    : int(s4['motion_mask'].sum()),
-            'total_windows'     : int(len(s4['motion_mask'])),
-            'motion_pct'        : round(
-                100.0 * s4['motion_mask'].sum() / len(s4['motion_mask']), 1
-            ),
-        },
-        'quality': {
-            'ppg_snr_mean'   : round(float(s4['ppg_snr'].mean()), 2),
-            'edaqi_mean'     : round(float(s4['edaqi_scores'].mean()), 1),
-            'edaqi_good_pct' : round(
-                100.0 * s4['edaqi_good'].sum() / len(s4['edaqi_good']), 1
-            ),
-        },
-    }
+    s3 = run_stage3(s2b)
 
-    return result, s4
+    baseline = s3['baseline']
+    logger.log('\n  [BASELINE] Personal baseline captured:')
+    logger.log(f'             hr_mean  : {baseline.get("hr_baseline", "n/a")}')
+    logger.log(f'             rmssd    : {baseline.get("rmssd_baseline", "n/a")}')
+    logger.log(f'             scl_mean : {baseline.get("scl_baseline", "n/a")}')
+
+    # save baseline phase log
+    logger.save({
+        'phase'   : 'baseline',
+        'baseline': {k: _s(v) for k, v in baseline.items()},
+        'hrv'     : {k: _s(v) for k, v in s3['hrv_features'].items()},
+        'eda'     : {k: _s(v) for k, v in s3['eda_features'].items()},
+    }, phase='baseline')
+
+    return s3
+
+
+# ── Phase 2: Stress ───────────────────────────────────────────────────────────
+
+def run_stress_phase(board, session_path, logger):
+    stress_path = os.path.join(session_path, 'stress')
+    os.makedirs(stress_path, exist_ok=True)
+
+    logger.log('\n' + '='*60)
+    logger.log('  PHASE 2 — STRESS RECORDING')
+    logger.log('  Start mental math: 300 - 7 = 293 - 7 = 286 ...')
+    logger.log('  Keep going, do not stop')
+    logger.log(f'  Duration: {STRESS_SECONDS}s')
+    logger.log('='*60)
+
+    input('\n  Press Enter when ready to start stress recording...')
+
+    result = capture_session(
+        board, stress_path,
+        duration_seconds=STRESS_SECONDS,
+        label='stress'
+    )
+
+    if result is None:
+        logger.log('  ⚠ Stress capture failed.')
+        return None
+
+    logger.log(f'  ✓ Stress saved → {stress_path}')
+
+    # ── Run Stage 0→4 with saved baseline ────────────────────────
+    set_config(stress_path)
+
+    # reload modules with new config
+    import importlib
+    import pipeline.stage0_alignment as m0
+    import pipeline.stage1_motion    as m1
+    import pipeline.stage2a_ppg      as m2a
+    import pipeline.stage2b_eda      as m2b
+    import pipeline.stage4_classify  as m4
+    from pipeline.plot_morphology    import plot_morphology
+
+    importlib.reload(m0)
+    importlib.reload(m1)
+    importlib.reload(m2a)
+    importlib.reload(m2b)
+    importlib.reload(m4)
+
+    s0  = m0.run_stage0()
+    s1  = m1.run_stage1(s0)
+    s2a = m2a.run_stage2a(s1)
+    s2b = m2b.run_stage2b(s2a)
+
+    # morphology plot for stress phase
+    plot_morphology(
+        s2b,
+        save_dir=session_path,
+        label='stress'
+    )
+
+    # load baseline saved in phase 1
+    baseline = load_baseline()
+    if baseline is None:
+        logger.log('  ⚠ No baseline found — run baseline phase first.')
+        return None
+
+    # inject baseline and skip Stage 3
+    s2b['baseline'] = baseline
+    s3 = {**s2b, 'baseline': baseline}
+
+    s4 = m4.run_stage4(s3)
+
+    return s4
 
 
 # ── Print final result ────────────────────────────────────────────────────────
 
-def print_final(result, logger):
-    verdict = result['verdict']
-    prob    = result['confidence']
-    bar     = '█' * int(prob * 30)
-    empty   = '░' * (30 - int(prob * 30))
+def print_final(s4, logger):
+    label  = s4['label']
+    prob   = s4['confidence']
+    verdict = 'STRESS' if label == 1 else 'CALM'
+    bar    = '█' * int(prob * 30)
+    empty  = '░' * (30 - int(prob * 30))
 
     logger.log('\n' + '█'*60)
     logger.log('█' + ' '*58 + '█')
     logger.log('█' + f'  RESULT : {verdict}'.center(58) + '█')
-    logger.log('█' + f'  Confidence : [{bar}{empty}]  {prob:.2f}'.center(58) + '█')
+    logger.log('█' + f'  [{bar}{empty}]  {prob:.2f}'.center(58) + '█')
     logger.log('█' + ' '*58 + '█')
     logger.log('█'*60)
 
     logger.log('\n  Per-feature breakdown:')
-    logger.log(f'  {"─"*50}')
-    for feat, verdict_str in result['per_feature_verdict'].items():
+    logger.log(f'  {"─"*52}')
+    for feat, verdict_str in s4['detail'].items():
         logger.log(f'  {feat:<18} : {verdict_str}')
-    logger.log(f'  {"─"*50}')
+    logger.log(f'  {"─"*52}')
+
+    q = {
+        'ppg_snr_mean'  : round(float(s4['ppg_snr'].mean()), 2),
+        'edaqi_mean'    : round(float(s4['edaqi_scores'].mean()), 1),
+        'edaqi_good_pct': round(
+            100.0 * s4['edaqi_good'].sum() / len(s4['edaqi_good']), 1
+        ),
+        'motion_windows': int(s4['motion_mask'].sum()),
+        'total_windows' : int(len(s4['motion_mask'])),
+    }
 
     logger.log('\n  Signal quality:')
-    q = result['quality']
-    m = result['motion']
     logger.log(f'  PPG SNR mean   : {q["ppg_snr_mean"]} dB')
     logger.log(f'  EDAQI mean     : {q["edaqi_mean"]} / 100')
     logger.log(f'  EDAQI good     : {q["edaqi_good_pct"]}%')
-    logger.log(f'  Motion windows : {m["motion_windows"]} / '
-               f'{m["total_windows"]}  ({m["motion_pct"]}%)')
+    logger.log(f'  Motion windows : {q["motion_windows"]} / {q["total_windows"]}')
+
+    return q
 
 
-# ── Main entry ────────────────────────────────────────────────────────────────
+# ── Main ──────────────────────────────────────────────────────────────────────
 
 def run_live():
     print()
     print('█'*60)
     print('█' + '  EmotiBit Live Stress Detection'.center(58) + '█')
-    print('█' + f'  Recording {RECORD_SECONDS}s → pipeline → classify'.center(58) + '█')
+    print('█' + '  Phase 1: 60s baseline  →  Phase 2: 120s stress'.center(58) + '█')
     print('█'*60)
     print(f'\n  Save path : {BASE_PATH}')
-    print(f'  Duration  : {RECORD_SECONDS}s  ({RECORD_SECONDS//60}min)')
-    print(f'  Press Ctrl+C to abort\n')
-
-    # ── Detect hardware ───────────────────────────────────────────
-    board = detect_emotibit(timeout_sec=15)
+    print(f'  Press Ctrl+C to abort at any time\n')
 
     # ── Session folder ────────────────────────────────────────────
     ts           = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
@@ -201,47 +277,47 @@ def run_live():
 
     logger = SessionLogger(session_path)
 
+    # ── Detect hardware ───────────────────────────────────────────
+    board = detect_emotibit(timeout_sec=15)
+
     try:
-        # ── Record ────────────────────────────────────────────────
-        print(f'\n  [RECORD] Starting {RECORD_SECONDS}s capture...')
-        result_path = capture_session(
-            board,
-            session_path,
-            duration_seconds=RECORD_SECONDS,
-            label=None,
-        )
-
-        try:
-            board.release_session()
-        except Exception:
-            pass
-
-        if result_path is None:
-            print('  ⚠ Capture failed — aborting.')
+        # ── Phase 1: Baseline ─────────────────────────────────────
+        s3 = run_baseline_phase(board, session_path, logger)
+        if s3 is None:
+            print('  ⚠ Baseline phase failed — aborting.')
             return
 
-        print(f'  ✓ Capture complete → {session_path}')
+        # ── Phase 2: Stress ───────────────────────────────────────
+        s4 = run_stress_phase(board, session_path, logger)
+        if s4 is None:
+            print('  ⚠ Stress phase failed — aborting.')
+            return
 
-        # ── Run pipeline ──────────────────────────────────────────
-        print('\n  [PIPELINE] Running...')
-        result, s4 = run_pipeline(session_path, logger)
+        # ── Final result ──────────────────────────────────────────
+        quality = print_final(s4, logger)
 
-        # ── Print result ──────────────────────────────────────────
-        print_final(result, logger)
+        # ── Save stress phase log ─────────────────────────────────
+        result_dict = {
+            'label'              : int(s4['label']),
+            'verdict'            : 'STRESS' if s4['label'] == 1 else 'CALM',
+            'confidence'         : round(float(s4['confidence']), 4),
+            'features'           : {k: _s(v) for k, v in s4['features'].items()},
+            'per_feature_verdict': {k: str(v) for k, v in s4['detail'].items()},
+            'hrv'                : {k: _s(v) for k, v in s4['hrv_features'].items()},
+            'eda'                : {k: _s(v) for k, v in s4['eda_features'].items()},
+            'quality'            : quality,
+        }
 
-        # ── Save JSON log ─────────────────────────────────────────
-        logger.save(result)
+        logger.save(result_dict, phase='stress')
 
     except KeyboardInterrupt:
         print('\n\n  Aborted by user.')
-        try:
-            board.release_session()
-        except Exception:
-            pass
 
     except Exception as e:
         print(f'\n  ⚠ Error: {e}')
         traceback.print_exc()
+
+    finally:
         try:
             board.release_session()
         except Exception:
