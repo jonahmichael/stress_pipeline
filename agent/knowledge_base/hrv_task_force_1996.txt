@@ -1,0 +1,79 @@
+HRV Task Force Guidelines 1996 — Curated Reference
+Source: Task Force of the European Society of Cardiology and the North American
+Society of Pacing and Electrophysiology. Heart rate variability: standards of
+measurement, physiological interpretation, and clinical use.
+European Heart Journal, 1996; 17: 354–381.
+
+── TIME DOMAIN MEASURES ──────────────────────────────────────────────────────
+
+RMSSD (Root Mean Square of Successive Differences)
+  Definition : sqrt(mean of squared differences between successive RR intervals)
+  Normal range (resting adult): 20–50 ms
+  Stress indicator: RMSSD < 20 ms strongly suggests sympathetic dominance
+  Relaxed state: RMSSD > 50 ms indicates good vagal tone
+  Reflects: Short-term HRV, parasympathetic (vagal) activity
+  Clinical note: Most reliable time-domain stress marker for short recordings (<5 min)
+
+pNN50 (Percentage of successive RR intervals differing by more than 50ms)
+  Definition : Number of pairs of successive RR intervals differing >50ms / total RR intervals × 100
+  Normal range (resting adult): 10–40%
+  Stress indicator: pNN50 < 10% suggests reduced parasympathetic activity
+  Relaxed state: pNN50 > 20% indicates healthy vagal modulation
+  Reflects: Parasympathetic nervous system activity
+  Note: Highly correlated with RMSSD; both drop under acute stress
+
+SDNN (Standard Deviation of NN intervals)
+  Normal range: 50–100 ms for 24h recordings; 30–60 ms for short recordings
+  Reflects: Overall HRV; both sympathetic and parasympathetic contributions
+
+── FREQUENCY DOMAIN MEASURES ─────────────────────────────────────────────────
+
+LF Band (Low Frequency): 0.04–0.15 Hz
+  Reflects: Both sympathetic and parasympathetic modulation
+  Influenced by: Baroreceptor activity, vasomotor control
+  Normal LF power: 754–1754 ms² (normalized: 54 ± 4 nu)
+
+HF Band (High Frequency): 0.15–0.40 Hz
+  Reflects: Parasympathetic (vagal) activity, respiratory sinus arrhythmia
+  Normal HF power: 150–800 ms² (normalized: 29 ± 3 nu)
+
+LF/HF Ratio
+  Definition: Ratio of LF to HF spectral power
+  Normal resting range: 0.5–2.0
+  Stress indicator: LF/HF > 3.0 indicates sympathetic dominance
+  Relaxed state: LF/HF < 1.5 indicates parasympathetic dominance
+  Widely used as index of sympathovagal balance
+  Caution: LF/HF interpretation is context-dependent; physical activity elevates it
+
+── HEART RATE THRESHOLDS ─────────────────────────────────────────────────────
+
+Normal resting HR: 60–100 bpm
+Bradycardia: < 60 bpm
+Tachycardia: > 100 bpm
+Stress-induced elevation: typically +10–30 bpm above personal resting baseline
+Acute stress response: HR can rise to 90–130 bpm in healthy adults
+
+── SHORT-TERM RECORDING STANDARDS ───────────────────────────────────────────
+
+Minimum recording for frequency domain: 5 minutes
+Minimum recording for time domain: 1–2 minutes (RMSSD reliable at 1 min)
+Recommended for driver monitoring: 1–5 minute sliding windows
+Artifact rejection: Ectopic beats >20% deviation from local median should be removed
+
+── STRESS PHYSIOLOGY SUMMARY ────────────────────────────────────────────────
+
+Acute psychological stress activates the sympathetic nervous system:
+  1. HR increases (chronotropic effect)
+  2. HRV decreases — RMSSD and pNN50 fall
+  3. LF/HF ratio rises — sympathetic dominance
+  4. Vagal tone is withdrawn — parasympathetic suppression
+
+Chronic stress markers:
+  - Persistently low RMSSD (<20ms)
+  - Low pNN50 (<5%)
+  - Elevated resting HR (>85 bpm)
+
+Driver-specific context:
+  - Driving at high speed or in heavy traffic elevates HR by 5–20 bpm
+  - Mental arithmetic tasks increase LF/HF ratio significantly
+  - Combining cognitive load + time pressure produces strongest HRV suppression

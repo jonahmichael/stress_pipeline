@@ -1,0 +1,15 @@
+{
+  "n_chunks": 86,
+  "dim": 384,
+  "embed_backend": "local",
+  "model": "all-MiniLM-L6-v2",
+  "chunk_size": 500,
+  "overlap": 50,
+  "documents": [
+    "3167132.3167395.pdf",
+    "guide-electrodermal-activity.pdf",
+    "Healey.pdf",
+    "HeartRateVariability1996.pdf",
+    "hrv_task_force_1996.txt"
+  ]
+}
