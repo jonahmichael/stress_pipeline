@@ -1,0 +1,16 @@
+{
+  "stress_threshold": 0.6,
+  "features": [
+    "scr_count",
+    "scr_amp_mean",
+    "scr_amp_max",
+    "scl_mean",
+    "scl_slope",
+    "hr_mean",
+    "ibi_mean",
+    "rmssd",
+    "pnn50",
+    "lf_hf_ratio",
+    "ppg_quality_score"
+  ]
+}

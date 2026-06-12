@@ -1,8 +1,8 @@
 {
   "n_chunks": 86,
-  "dim": 384,
-  "embed_backend": "local",
-  "model": "all-MiniLM-L6-v2",
+  "dim": 1536,
+  "embed_backend": "openai",
+  "model": "text-embedding-3-small",
   "chunk_size": 500,
   "overlap": 50,
   "documents": [

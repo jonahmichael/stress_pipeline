@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Driver Stress Monitor</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #f0f2f5;
+      color: #1a1a2e;
+      min-height: 100vh;
+      padding: 24px;
+    }
+
+    /* ── Header ── */
+    .header {
+      background: #ffffff;
+      border: 1px solid #e0e0e0;
+      border-radius: 12px;
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+    }
+
+    .header h1 {
+      font-size: 18px;
+      font-weight: 700;
+      color: #1a1a2e;
+    }
+
+    .header .subtitle {
+      font-size: 12px;
+      color: #888;
+      margin-top: 3px;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    /* ── EmotiBit status banner ── */
+    .status-banner {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 600;
+      border: 1px solid transparent;
+      transition: all 0.3s ease;
+    }
+
+    .status-banner.connected {
+      background: #eafaf1;
+      color: #1e8449;
+      border-color: #a9dfbf;
+    }
+
+    .status-banner.disconnected {
+      background: #fef9e7;
+      color: #b7770d;
+      border-color: #f9e79f;
+    }
+
+    .status-banner.checking {
+      background: #eaf2ff;
+      color: #2471a3;
+      border-color: #aed6f1;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .status-dot.green  { background: #2ecc71; animation: pulse 2s infinite; }
+    .status-dot.orange { background: #f39c12; }
+    .status-dot.blue   { background: #3498db; animation: pulse 1s infinite; }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.3; }
+    }
+
+    /* ── Restart button ── */
+    .btn-restart {
+      padding: 8px 16px;
+      background: #ffffff;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #444;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .btn-restart:hover {
+      background: #f5f5f5;
+      border-color: #bbb;
+    }
+
+    .btn-restart:active {
+      background: #eee;
+    }
+
+    /* ── Cards ── */
+    .grid   { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+
+    .card {
+      background: #ffffff;
+      border: 1px solid #e0e0e0;
+      border-radius: 12px;
+      padding: 18px 20px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+    }
+
+    .card.stress-card { border-left: 4px solid #e74c3c; }
+    .card.calm-card   { border-left: 4px solid #2ecc71; }
+
+    .card-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #999;
+      margin-bottom: 10px;
+    }
+
+    /* ── Result badge ── */
+    .result-badge {
+      display: inline-block;
+      padding: 6px 18px;
+      border-radius: 20px;
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+    }
+
+    .result-badge.STRESS {
+      background: #fdedec;
+      color: #c0392b;
+      border: 1px solid #f5b7b1;
+    }
+
+    .result-badge.CALM {
+      background: #eafaf1;
+      color: #1e8449;
+      border: 1px solid #a9dfbf;
+    }
+
+    .result-badge.unknown {
+      background: #f5f5f5;
+      color: #999;
+      border: 1px solid #ddd;
+    }
+
+    /* ── Confidence bar ── */
+    .confidence-bar-wrap { margin-top: 12px; }
+
+    .confidence-bar-bg {
+      background: #f0f0f0;
+      border-radius: 4px;
+      height: 8px;
+      overflow: hidden;
+    }
+
+    .confidence-bar-fill {
+      height: 100%;
+      border-radius: 4px;
+      transition: width 0.5s ease;
+    }
+
+    .confidence-label {
+      font-size: 12px;
+      color: #999;
+      margin-top: 6px;
+    }
+
+    /* ── Latency badge ── */
+    .latency-badge {
+      display: inline-block;
+      margin-top: 8px;
+      padding: 3px 10px;
+      background: #f0f2f5;
+      border-radius: 12px;
+      font-size: 11px;
+      color: #666;
+      font-weight: 600;
+    }
+
+    /* ── Advice ── */
+    .advice-text {
+      font-size: 15px;
+      line-height: 1.7;
+      color: #1a1a2e;
+    }
+
+    .watch-text {
+      font-size: 13px;
+      line-height: 1.6;
+      color: #666;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid #f0f0f0;
+    }
+
+    /* ── Metrics ── */
+    .metric {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 0;
+      border-bottom: 1px solid #f5f5f5;
+      font-size: 13px;
+    }
+
+    .metric:last-child { border-bottom: none; }
+    .metric-label { color: #888; }
+    .metric-value { font-weight: 700; color: #1a1a2e; }
+    .metric-value.good { color: #1e8449; }
+    .metric-value.warn { color: #b7770d; }
+    .metric-value.bad  { color: #c0392b; }
+
+    /* ── Judge score ── */
+    .judge-score {
+      font-size: 32px;
+      font-weight: 800;
+      color: #2471a3;
+    }
+
+    .judge-sub  { font-size: 12px; color: #999; margin-top: 4px; }
+    .sources    { font-size: 11px; color: #aaa; margin-top: 8px; }
+
+    /* ── Warnings ── */
+    .warnings-list { list-style: none; margin-top: 6px; }
+
+    .warnings-list li {
+      font-size: 12px;
+      color: #b7770d;
+      padding: 4px 0 4px 18px;
+      position: relative;
+    }
+
+    .warnings-list li::before {
+      content: '⚠';
+      position: absolute;
+      left: 0;
+      font-size: 10px;
+    }
+
+    /* ── Chart ── */
+    .chart-wrap { position: relative; height: 160px; }
+
+    /* ── Log viewer ── */
+    .log-viewer {
+      background: #1a1a2e;
+      border-radius: 8px;
+      padding: 14px;
+      height: 180px;
+      overflow-y: auto;
+      font-family: 'Courier New', monospace;
+      font-size: 11px;
+      line-height: 1.6;
+      color: #a8b2d8;
+      margin-top: 10px;
+    }
+
+    .log-line { padding: 1px 0; }
+    .log-line.error { color: #e74c3c; }
+    .log-line.info  { color: #a8b2d8; }
+
+    /* ── Footer ── */
+    .footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 16px;
+      font-size: 11px;
+      color: #bbb;
+    }
+
+    .no-data {
+      text-align: center;
+      color: #bbb;
+      padding: 24px 0;
+      font-size: 13px;
+    }
+
+    .session-label { font-size: 11px; color: #aaa; margin-top: 6px; }
+
+    /* ── Restart toast ── */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: #1a1a2e;
+      color: #fff;
+      padding: 12px 20px;
+      border-radius: 8px;
+      font-size: 13px;
+      display: none;
+      z-index: 999;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+    }
+
+    .toast.show { display: block; animation: fadeIn 0.3s ease; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div>
+    <h1>Driver Stress Monitor</h1>
+    <div class="subtitle">EmotiBit · Physiological Analysis · LLM Advice</div>
+  </div>
+  <div class="header-right">
+    <div class="status-banner checking" id="statusBanner">
+      <div class="status-dot blue" id="statusDot"></div>
+      <span id="statusText">Checking EmotiBit...</span>
+    </div>
+    <button class="btn-restart" onclick="restartSystem()">↺ Restart</button>
+  </div>
+</div>
+
+<!-- Row 1: Result + Advice -->
+<div class="grid">
+  <div class="card" id="resultCard">
+    <div class="card-label">Current Status</div>
+    <div class="no-data" id="resultPlaceholder">Waiting for session data...</div>
+    <div id="resultContent" style="display:none;">
+      <div class="result-badge unknown" id="resultBadge">—</div>
+      <div class="confidence-bar-wrap">
+        <div class="confidence-bar-bg">
+          <div class="confidence-bar-fill" id="confBar" style="width:0%;"></div>
+        </div>
+        <div class="confidence-label">Confidence: <span id="confVal">—</span></div>
+      </div>
+      <div class="latency-badge" id="latencyBadge">⏱ —</div>
+      <div class="session-label" id="sessionLabel"></div>
+    </div>
+  </div>
+
+  <div class="card" id="adviceCard">
+    <div class="card-label">AI Advice</div>
+    <div class="no-data" id="advicePlaceholder">Advice appears after first session</div>
+    <div id="adviceContent" style="display:none;">
+      <div class="advice-text" id="adviceText"></div>
+      <div class="watch-text" id="watchText"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Row 2: Quality + Judge + Warnings -->
+<div class="grid-3">
+  <div class="card">
+    <div class="card-label">Signal Quality</div>
+    <div id="qualityContent">
+      <div class="no-data" style="padding:16px 0; font-size:12px;">—</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-label">Judge Score</div>
+    <div class="judge-score" id="judgeScore">—</div>
+    <div class="judge-sub"   id="judgeRetries"></div>
+    <div class="sources"     id="sourcesText"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-label">Warnings</div>
+    <div id="warningsContent">
+      <div class="no-data" style="padding:16px 0; font-size:12px;">—</div>
+    </div>
+  </div>
+</div>
+
+<!-- Row 3: History chart -->
+<div class="card" style="margin-bottom:16px;">
+  <div class="card-label">Session History — Stress Confidence</div>
+  <div class="chart-wrap" style="margin-top:10px;">
+    <canvas id="historyChart"></canvas>
+  </div>
+</div>
+
+<!-- Row 4: Log viewer -->
+<div class="card">
+  <div class="card-label">Pipeline Log</div>
+  <div class="log-viewer" id="logViewer">
+    <div class="log-line info">Waiting for pipeline activity...</div>
+  </div>
+</div>
+
+<!-- Footer -->
+<div class="footer">
+  <span id="lastUpdate">No data yet</span>
+  <span>Auto-refresh in <span id="nextRefresh">10</span>s</span>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+  // ── Chart ─────────────────────────────────────────────────────────────────
+  const ctx = document.getElementById('historyChart').getContext('2d');
+  const chart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels  : [],
+      datasets: [{
+        label          : 'Stress Confidence',
+        data           : [],
+        borderColor    : '#2471a3',
+        backgroundColor: '#2471a322',
+        borderWidth    : 2,
+        pointRadius    : 5,
+        pointBackgroundColor: [],
+        fill   : true,
+        tension: 0.3,
+      }]
+    },
+    options: {
+      responsive         : true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales : {
+        y: {
+          min  : 0, max: 1,
+          ticks: { color: '#999', stepSize: 0.25 },
+          grid : { color: '#f0f0f0' },
+        },
+        x: {
+          ticks: { color: '#999', maxTicksLimit: 10 },
+          grid : { color: '#f0f0f0' },
+        }
+      }
+    }
+  });
+
+  // ── Toast ─────────────────────────────────────────────────────────────────
+  function showToast(msg, duration=3000) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), duration);
+  }
+
+  // ── EmotiBit status ───────────────────────────────────────────────────────
+  async function checkStatus() {
+    const banner = document.getElementById('statusBanner');
+    const dot    = document.getElementById('statusDot');
+    const text   = document.getElementById('statusText');
+
+    banner.className = 'status-banner checking';
+    dot.className    = 'status-dot blue';
+    text.textContent = 'Checking EmotiBit...';
+
+    try {
+      const res  = await fetch('/status');
+      const data = await res.json();
+
+      if (data.connected) {
+        banner.className = 'status-banner connected';
+        dot.className    = 'status-dot green';
+        text.textContent = '● EmotiBit Connected';
+      } else {
+        banner.className = 'status-banner disconnected';
+        dot.className    = 'status-dot orange';
+        text.textContent = '⚠ Working on Old Data';
+      }
+    } catch(e) {
+      banner.className = 'status-banner disconnected';
+      dot.className    = 'status-dot orange';
+      text.textContent = '⚠ Working on Old Data';
+    }
+  }
+
+  // ── Restart ───────────────────────────────────────────────────────────────
+  async function restartSystem() {
+    showToast('Restarting — checking for EmotiBit...');
+    try {
+      await fetch('/restart', { method: 'POST' });
+      await checkStatus();
+    } catch(e) {
+      showToast('Restart failed: ' + e.message);
+    }
+  }
+
+  // ── Update UI ─────────────────────────────────────────────────────────────
+  function updateUI(data) {
+    const isStress = data.result === 'STRESS';
+
+    // Result card
+    document.getElementById('resultPlaceholder').style.display = 'none';
+    document.getElementById('resultContent').style.display     = 'block';
+
+    const badge       = document.getElementById('resultBadge');
+    badge.textContent = data.result;
+    badge.className   = 'result-badge ' + data.result;
+
+    const confPct = Math.round(data.confidence * 100);
+    const bar     = document.getElementById('confBar');
+    bar.style.width      = confPct + '%';
+    bar.style.background = isStress ? '#e74c3c' : '#2ecc71';
+
+    document.getElementById('confVal').textContent    = confPct + '%';
+    document.getElementById('latencyBadge').textContent =
+      '⏱ ' + data.latency_ms + ' ms pipeline latency';
+    document.getElementById('sessionLabel').textContent =
+      'Session: ' + data.session_label + '  ·  ' +
+      new Date(data.timestamp).toLocaleTimeString();
+
+    const card    = document.getElementById('resultCard');
+    card.className = 'card ' + (isStress ? 'stress-card' : 'calm-card');
+
+    // Advice
+    document.getElementById('advicePlaceholder').style.display = 'none';
+    document.getElementById('adviceContent').style.display     = 'block';
+    document.getElementById('adviceText').textContent          = data.advice;
+    document.getElementById('watchText').textContent           = '👁 ' + data.watch_for;
+
+    // Quality
+    const qColor = data.signal_quality === 'good'       ? 'good'
+                 : data.signal_quality === 'acceptable' ? 'warn' : 'bad';
+    document.getElementById('qualityContent').innerHTML = `
+      <div class="metric">
+        <span class="metric-label">Overall</span>
+        <span class="metric-value ${qColor}">${data.signal_quality}</span>
+      </div>
+      <div class="metric">
+        <span class="metric-label">Latency</span>
+        <span class="metric-value">${data.latency_ms} ms</span>
+      </div>
+    `;
+
+    // Judge
+    document.getElementById('judgeScore').textContent  =
+      data.judge_score.toFixed(1) + ' / 10';
+    document.getElementById('judgeRetries').textContent =
+      data.retries > 0 ? data.retries + ' retr' + (data.retries > 1 ? 'ies' : 'y')
+                       : 'First attempt';
+    document.getElementById('sourcesText').textContent  =
+      'Sources: ' + data.sources.join(', ');
+
+    // Warnings
+    const warnEl = document.getElementById('warningsContent');
+    if (data.warnings && data.warnings.length > 0) {
+      warnEl.innerHTML = '<ul class="warnings-list">' +
+        data.warnings.map(w => `<li>${w}</li>`).join('') + '</ul>';
+    } else {
+      warnEl.innerHTML =
+        '<div style="font-size:12px;color:#1e8449;padding-top:8px;">✓ No warnings</div>';
+    }
+
+    document.getElementById('lastUpdate').textContent =
+      'Last update: ' + new Date().toLocaleTimeString();
+  }
+
+  function updateChart(history) {
+    const ds = chart.data.datasets[0];
+    chart.data.labels       = history.map((h, i) => `#${i+1} ${h.result}`);
+    ds.data                 = history.map(h => h.confidence);
+    ds.pointBackgroundColor = history.map(h =>
+      h.result === 'STRESS' ? '#e74c3c' : '#2ecc71'
+    );
+    chart.update();
+  }
+
+  // ── Logs ──────────────────────────────────────────────────────────────────
+  async function fetchLogs() {
+    try {
+      const res  = await fetch('/logs?lines=30');
+      const data = await res.json();
+      const el   = document.getElementById('logViewer');
+      if (data.lines && data.lines.length > 0) {
+        el.innerHTML = data.lines.map(line => {
+          const cls = line.includes('ERROR') ? 'error' : 'info';
+          return `<div class="log-line ${cls}">${line}</div>`;
+        }).join('');
+        el.scrollTop = el.scrollHeight;
+      }
+    } catch(e) { /* silently ignore */ }
+  }
+
+  // ── Fetch history ─────────────────────────────────────────────────────────
+  async function fetchHistory() {
+    try {
+      const res  = await fetch('/history');
+      const data = await res.json();
+      if (data.length > 0) {
+        updateUI(data[data.length - 1]);
+        updateChart(data);
+      }
+    } catch(e) {
+      console.error('Fetch error:', e);
+    }
+  }
+
+  // ── Delete history ────────────────────────────────────────────────────────
+  async function deleteHistory() {
+    if (!confirm('Delete all session history?')) return;
+    await fetch('/history', { method: 'DELETE' });
+    showToast('History deleted');
+    location.reload();
+  }
+
+  // ── Countdown + auto-refresh ──────────────────────────────────────────────
+  let countdown = 10;
+  setInterval(() => {
+    countdown--;
+    document.getElementById('nextRefresh').textContent = countdown;
+    if (countdown <= 0) {
+      countdown = 10;
+      fetchHistory();
+      fetchLogs();
+    }
+  }, 1000);
+
+  // Status check every 30s
+  setInterval(checkStatus, 30000);
+
+  // Initial load
+  checkStatus();
+  fetchHistory();
+  fetchLogs();
+</script>
+</body>
+</html>

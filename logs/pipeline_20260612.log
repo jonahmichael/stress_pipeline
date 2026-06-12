@@ -1,0 +1,10 @@
+2026-06-12 10:08:58,640  INFO  EmotiBit status check: NOT CONNECTED (BOARD_NOT_READY_ERROR:7 unable to prepare streaming session)
+2026-06-12 10:09:28,404  INFO  EmotiBit status check: NOT CONNECTED (BOARD_NOT_READY_ERROR:7 unable to prepare streaming session)
+2026-06-12 10:09:43,800  INFO  EmotiBit status check: NOT CONNECTED (BOARD_NOT_READY_ERROR:7 unable to prepare streaming session)
+2026-06-12 10:10:13,944  INFO  EmotiBit status check: NOT CONNECTED (BOARD_NOT_READY_ERROR:7 unable to prepare streaming session)
+2026-06-12 10:10:40,551  INFO  EmotiBit status check: CONNECTED
+2026-06-12 10:11:13,924  INFO  EmotiBit status check: NOT CONNECTED (BOARD_NOT_READY_ERROR:7 unable to prepare streaming session)
+2026-06-12 10:11:17,978  INFO  Restart requested — EmotiBit state reset
+2026-06-12 10:11:29,618  INFO  EmotiBit status check: CONNECTED
+2026-06-12 10:11:41,181  INFO  EmotiBit status check: CONNECTED
+2026-06-12 10:12:10,280  INFO  EmotiBit status check: CONNECTED
