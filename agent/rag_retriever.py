@@ -20,7 +20,8 @@ load_dotenv()
 
 INDEX_DIR   = os.path.join(os.path.dirname(__file__),
                            'knowledge_base', 'faiss_index')
-EMBED_MODEL = 'all-MiniLM-L6-v2'
+# EMBED_MODEL = 'all-MiniLM-L6-v2'
+EMBED_MODEL = 'text-embedding-3-small'
 TOP_K       = 4
 
 
@@ -52,13 +53,14 @@ _index, _chunks, _meta = _load_index()
 # ── Embedding ─────────────────────────────────────────────────────────────────
 
 def _embed_query(query_text):
-    """
-    Embed a single query string using sentence-transformers.
-    Returns np.array of shape (1, dim)
-    """
-    from sentence_transformers import SentenceTransformer
-    model = SentenceTransformer(EMBED_MODEL)
-    vec   = model.encode([query_text], convert_to_numpy=True).astype(np.float32)
+    from openai import OpenAI
+    import os
+    client = OpenAI(api_key=os.environ.get('OPENAI_API_KEY'))
+    response = client.embeddings.create(
+        model='text-embedding-3-small',
+        input=[query_text],
+    )
+    vec = np.array([response.data[0].embedding], dtype=np.float32)
     faiss.normalize_L2(vec)
     return vec
 

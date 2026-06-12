@@ -28,8 +28,11 @@ INDEX_DIR  = os.path.join(DOCS_DIR, 'faiss_index')
 CHUNK_SIZE = 500
 OVERLAP    = 50
 
-EMBED_BACKEND = 'local'                  # 'local' or 'openai'
-EMBED_MODEL   = 'all-MiniLM-L6-v2'      # local model
+# EMBED_BACKEND = 'local'                  # 'local' or 'openai'
+# EMBED_MODEL   = 'all-MiniLM-L6-v2'      # local model
+EMBED_BACKEND = 'openai'
+EMBED_MODEL   = 'text-embedding-3-small'
+
 # EMBED_MODEL = 'text-embedding-3-small' # openai model (when credits available)
 
 os.makedirs(INDEX_DIR, exist_ok=True)
