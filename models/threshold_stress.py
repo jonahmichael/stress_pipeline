@@ -183,13 +183,28 @@ def predict_stress(features_dict, baseline=None):
         votes += vote
 
     # ── Decision ──────────────────────────────────────────────────
+    # if avail == 0:
+    #     label   = 0
+    #     prob    = 0.0
+    #     verdict = 'UNKNOWN — no features available'
+    # else:
+    #     prob    = votes / avail
+    #     label   = 1 if (votes >= STRESS_VOTE_THRESHOLD and prob > 0.3) else 0
+    #     verdict = 'STRESS' if label == 1 else 'CALM'
+    
     if avail == 0:
-        label   = 0
-        prob    = 0.0
-        verdict = 'UNKNOWN — no features available'
+        label      = 0
+        prob       = 0.0
+        verdict    = 'UNKNOWN — no features available'
     else:
-        prob    = votes / avail
-        label   = 1 if (votes >= STRESS_VOTE_THRESHOLD and prob > 0.3) else 0
+        label      = 1 if votes >= STRESS_VOTE_THRESHOLD else 0
+        # confidence = fraction of features agreeing WITH the assigned label
+        # STRESS: how many voted stress / total available
+        # CALM  : how many voted calm  / total available
+        if label == 1:
+            prob = votes / avail
+        else:
+            prob = (avail - votes) / avail
         verdict = 'STRESS' if label == 1 else 'CALM'
 
     # ── Print ─────────────────────────────────────────────────────
@@ -204,8 +219,9 @@ def predict_stress(features_dict, baseline=None):
         print(f'  (no features available)')
     print(f'  {"─"*52}')
     print(f'  Stress votes  : {votes} / {avail} features')
-    print(f'  Threshold     : {STRESS_VOTE_THRESHOLD} votes required')
-    print(f'  Confidence    : {prob:.2f}')
+    print(f'  Label         : {verdict}')
+    print(f'  Confidence    : {prob:.2f}  '
+          f'({"stress" if label == 1 else "calm"} agreement)')
     print(f'  Result        : {verdict}')
     print(f'  {"─"*52}')
 
