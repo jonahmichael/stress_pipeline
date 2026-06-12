@@ -1,7 +1,6 @@
 # live/run_live.py
 # Phase 1: record 60s baseline → Stage 0→3
-# Phase 2: record 120s stress  → Stage 0→4 with saved baseline
-# Both saved to same session folder, separate CSV subfolders
+# Phase 2: record 120s stress  → Stage 0→4 → POST to FastAPI → dashboard updates
 
 import os
 import sys
@@ -11,6 +10,7 @@ import json
 import datetime
 import traceback
 import numpy as np
+import requests
 
 from live.emotibit_capture import detect_emotibit, capture_session
 from models.threshold_stress import load_baseline
@@ -18,6 +18,7 @@ from models.threshold_stress import load_baseline
 BASE_PATH        = r'D:\Emotibit-Data\live_sessions'
 BASELINE_SECONDS = 60
 STRESS_SECONDS   = 120
+API_URL          = 'http://localhost:8000/analyse'
 
 
 # ── Logging helper ────────────────────────────────────────────────────────────
@@ -35,24 +36,21 @@ class SessionLogger:
     def save(self, result_dict, phase):
         session_code = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
         payload = {
-            'session_code'  : session_code,
-            'phase'         : phase,
-            'started_at'    : self.started_at,
-            'completed_at'  : datetime.datetime.now().isoformat(),
-            'session_path'  : self.session_path,
-            'result'        : result_dict,
-            'terminal_log'  : self.lines,
+            'session_code' : session_code,
+            'phase'        : phase,
+            'started_at'   : self.started_at,
+            'completed_at' : datetime.datetime.now().isoformat(),
+            'session_path' : self.session_path,
+            'result'       : result_dict,
+            'terminal_log' : self.lines,
         }
-
         log_dir  = os.path.join(BASE_PATH, 'logs')
         os.makedirs(log_dir, exist_ok=True)
         log_path = os.path.join(
             log_dir, f'session_{phase}_{session_code}.json'
         )
-
         with open(log_path, 'w') as f:
             json.dump(payload, f, indent=2)
-
         print(f'\n  [LOG]  {phase} log saved → {log_path}')
         return log_path
 
@@ -77,6 +75,45 @@ def set_config(folder):
     config.PPG_FILE = os.path.join(folder, 'ppg_emotibit.csv')
     config.IMU_FILE = os.path.join(folder, 'acc_n_gyro.csv')
     return config
+
+
+# ── Post to FastAPI dashboard ─────────────────────────────────────────────────
+
+def post_to_dashboard(context, session_label):
+    """
+    POST context JSON to FastAPI /analyse endpoint.
+    FastAPI runs the LangGraph agent and saves result to history.
+    Dashboard picks it up on next poll.
+    """
+    print(f'\n  [DASHBOARD] POSTing to {API_URL}...')
+    try:
+        payload = {
+            'context'      : context,
+            'session_label': session_label,
+        }
+        response = requests.post(
+            API_URL,
+            json    = payload,
+            timeout = 60,    # agent call can take up to 10s
+        )
+        if response.status_code == 200:
+            data = response.json()
+            print(f'  [DASHBOARD] ✓ Result posted successfully')
+            print(f'  [DASHBOARD] Result     : {data.get("result")}')
+            print(f'  [DASHBOARD] Confidence : {data.get("confidence")}')
+            print(f'  [DASHBOARD] Advice     : {data.get("advice")}')
+            print(f'  [DASHBOARD] Latency    : {data.get("latency_ms")} ms')
+            return data
+        else:
+            print(f'  [DASHBOARD] ⚠ POST failed: {response.status_code} {response.text}')
+            return None
+    except requests.exceptions.ConnectionError:
+        print(f'  [DASHBOARD] ⚠ FastAPI server not running at {API_URL}')
+        print(f'             Start with: uvicorn api.server:app --port 8000')
+        return None
+    except Exception as e:
+        print(f'  [DASHBOARD] ⚠ Error: {e}')
+        return None
 
 
 # ── Phase 1: Baseline ─────────────────────────────────────────────────────────
@@ -105,7 +142,6 @@ def run_baseline_phase(board, session_path, logger):
 
     logger.log(f'  ✓ Baseline saved → {baseline_path}')
 
-    # ── Run Stage 0→3 ─────────────────────────────────────────────
     set_config(baseline_path)
 
     from pipeline.stage0_alignment import run_stage0
@@ -120,22 +156,16 @@ def run_baseline_phase(board, session_path, logger):
     s2a = run_stage2a(s1)
     s2b = run_stage2b(s2a)
 
-    # morphology plot for baseline
-    plot_morphology(
-        s2b,
-        save_dir=session_path,
-        label='baseline'
-    )
+    plot_morphology(s2b, save_dir=session_path, label='baseline')
 
     s3 = run_stage3(s2b)
 
     baseline = s3['baseline']
     logger.log('\n  [BASELINE] Personal baseline captured:')
-    logger.log(f'             hr_mean  : {baseline.get("hr_baseline", "n/a")}')
-    logger.log(f'             rmssd    : {baseline.get("rmssd_baseline", "n/a")}')
-    logger.log(f'             scl_mean : {baseline.get("scl_baseline", "n/a")}')
+    logger.log(f'             hr_mean  : {baseline.get("hr_baseline")}')
+    logger.log(f'             rmssd    : {baseline.get("rmssd_baseline")}')
+    logger.log(f'             scl_mean : {baseline.get("scl_baseline")}')
 
-    # save baseline phase log
     logger.save({
         'phase'   : 'baseline',
         'baseline': {k: _s(v) for k, v in baseline.items()},
@@ -173,10 +203,8 @@ def run_stress_phase(board, session_path, logger):
 
     logger.log(f'  ✓ Stress saved → {stress_path}')
 
-    # ── Run Stage 0→4 with saved baseline ────────────────────────
     set_config(stress_path)
 
-    # reload modules with new config
     import importlib
     import pipeline.stage0_alignment as m0
     import pipeline.stage1_motion    as m1
@@ -196,36 +224,43 @@ def run_stress_phase(board, session_path, logger):
     s2a = m2a.run_stage2a(s1)
     s2b = m2b.run_stage2b(s2a)
 
-    # morphology plot for stress phase
-    plot_morphology(
-        s2b,
-        save_dir=session_path,
-        label='stress'
-    )
+    plot_morphology(s2b, save_dir=session_path, label='stress')
 
-    # load baseline saved in phase 1
     baseline = load_baseline()
     if baseline is None:
-        logger.log('  ⚠ No baseline found — run baseline phase first.')
+        logger.log('  ⚠ No baseline found.')
         return None
 
-    # inject baseline and skip Stage 3
     s2b['baseline'] = baseline
     s3 = {**s2b, 'baseline': baseline}
-
     s4 = m4.run_stage4(s3)
 
-    return s4
+    # ── Build context (Phase A) ───────────────────────────────────
+    from agent.context_builder import build_context
+    session_code = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
+    context = build_context(
+        s4,
+        baseline=baseline,
+        session_label=f'stress_{session_code}'
+    )
+
+    # ── POST to FastAPI → LangGraph agent runs → dashboard updates ─
+    dashboard_result = post_to_dashboard(
+        context,
+        session_label=f'stress_{session_code}'
+    )
+
+    return s4, context, dashboard_result
 
 
 # ── Print final result ────────────────────────────────────────────────────────
 
-def print_final(s4, logger):
-    label  = s4['label']
-    prob   = s4['confidence']
+def print_final(s4, dashboard_result, logger):
+    label   = s4['label']
+    prob    = s4['confidence']
     verdict = 'STRESS' if label == 1 else 'CALM'
-    bar    = '█' * int(prob * 30)
-    empty  = '░' * (30 - int(prob * 30))
+    bar     = '█' * int(prob * 30)
+    empty   = '░' * (30 - int(prob * 30))
 
     logger.log('\n' + '█'*60)
     logger.log('█' + ' '*58 + '█')
@@ -234,29 +269,19 @@ def print_final(s4, logger):
     logger.log('█' + ' '*58 + '█')
     logger.log('█'*60)
 
+    if dashboard_result:
+        logger.log(f'\n  [DASHBOARD] Advice: {dashboard_result.get("advice")}')
+        logger.log(f'  [DASHBOARD] Watch : {dashboard_result.get("watch_for")}')
+        logger.log(f'  [DASHBOARD] Judge : {dashboard_result.get("judge_score")} / 10')
+        logger.log(f'  [DASHBOARD] Latency: {dashboard_result.get("latency_ms")} ms')
+    else:
+        logger.log('\n  [DASHBOARD] ⚠ Dashboard not updated — server may not be running')
+
     logger.log('\n  Per-feature breakdown:')
     logger.log(f'  {"─"*52}')
     for feat, verdict_str in s4['detail'].items():
         logger.log(f'  {feat:<18} : {verdict_str}')
     logger.log(f'  {"─"*52}')
-
-    q = {
-        'ppg_snr_mean'  : round(float(s4['ppg_snr'].mean()), 2),
-        'edaqi_mean'    : round(float(s4['edaqi_scores'].mean()), 1),
-        'edaqi_good_pct': round(
-            100.0 * s4['edaqi_good'].sum() / len(s4['edaqi_good']), 1
-        ),
-        'motion_windows': int(s4['motion_mask'].sum()),
-        'total_windows' : int(len(s4['motion_mask'])),
-    }
-
-    logger.log('\n  Signal quality:')
-    logger.log(f'  PPG SNR mean   : {q["ppg_snr_mean"]} dB')
-    logger.log(f'  EDAQI mean     : {q["edaqi_mean"]} / 100')
-    logger.log(f'  EDAQI good     : {q["edaqi_good_pct"]}%')
-    logger.log(f'  Motion windows : {q["motion_windows"]} / {q["total_windows"]}')
-
-    return q
 
 
 # ── Main ──────────────────────────────────────────────────────────────────────
@@ -267,8 +292,21 @@ def run_live():
     print('█' + '  EmotiBit Live Stress Detection'.center(58) + '█')
     print('█' + '  Phase 1: 60s baseline  →  Phase 2: 120s stress'.center(58) + '█')
     print('█'*60)
-    print(f'\n  Save path : {BASE_PATH}')
+    print(f'\n  Save path  : {BASE_PATH}')
+    print(f'  Dashboard  : {API_URL}')
     print(f'  Press Ctrl+C to abort at any time\n')
+
+    # ── Check if dashboard is running ─────────────────────────────
+    try:
+        r = requests.get('http://localhost:8000/health', timeout=3)
+        if r.status_code == 200:
+            print('  [DASHBOARD] ✓ FastAPI server detected at localhost:8000')
+        else:
+            print('  [DASHBOARD] ⚠ Server responded but may have issues')
+    except Exception:
+        print('  [DASHBOARD] ⚠ FastAPI server NOT detected at localhost:8000')
+        print('             Results will still be saved locally.')
+        print('             To enable dashboard: uvicorn api.server:app --port 8000\n')
 
     # ── Session folder ────────────────────────────────────────────
     ts           = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
@@ -288,13 +326,15 @@ def run_live():
             return
 
         # ── Phase 2: Stress ───────────────────────────────────────
-        s4 = run_stress_phase(board, session_path, logger)
-        if s4 is None:
+        stress_result = run_stress_phase(board, session_path, logger)
+        if stress_result is None:
             print('  ⚠ Stress phase failed — aborting.')
             return
 
+        s4, context, dashboard_result = stress_result
+
         # ── Final result ──────────────────────────────────────────
-        quality = print_final(s4, logger)
+        print_final(s4, dashboard_result, logger)
 
         # ── Save stress phase log ─────────────────────────────────
         result_dict = {
@@ -305,9 +345,8 @@ def run_live():
             'per_feature_verdict': {k: str(v) for k, v in s4['detail'].items()},
             'hrv'                : {k: _s(v) for k, v in s4['hrv_features'].items()},
             'eda'                : {k: _s(v) for k, v in s4['eda_features'].items()},
-            'quality'            : quality,
+            'dashboard_result'   : dashboard_result,
         }
-
         logger.save(result_dict, phase='stress')
 
     except KeyboardInterrupt:
