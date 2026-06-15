@@ -222,7 +222,7 @@ def predict_stress(features_dict, baseline=None):
     print(f'  Label         : {verdict}')
     print(f'  Confidence    : {prob:.2f}  '
           f'({"stress" if label == 1 else "calm"} agreement)')
-    print(f'  Result        : {verdict}')
+    
     print(f'  {"─"*52}')
 
     return label, prob, detail

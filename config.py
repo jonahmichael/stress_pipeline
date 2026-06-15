@@ -37,3 +37,4 @@ MOTION_THRESH_G = 1.5   # g — spike rejection threshold
 # and finds ZERO peaks on a normalized signal (range ~-3 to +3).
 # This is now used only as a floor fallback inside detect_ppg_peaks().
 PPG_PEAK_PROMINENCE = 0.1   # std units — floor only; adaptive 8% p2p used first
+FS_COMMON = 15

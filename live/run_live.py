@@ -1,6 +1,7 @@
 # live/run_live.py
-# Phase 1: record 60s baseline → Stage 0→3
-# Phase 2: record 120s stress  → Stage 0→4 → POST to FastAPI → dashboard updates
+# Phase 1 : 60s baseline  → Stage 0→3  → save baseline
+# Phase 2+: continuous 60s windows → Stage 0→4 → POST to dashboard
+#           Runs until Ctrl+C
 
 import os
 import sys
@@ -12,48 +13,38 @@ import traceback
 import numpy as np
 import requests
 
-from live.emotibit_capture import detect_emotibit, capture_session
+from live.emotibit_capture  import detect_emotibit, capture_session
 from models.threshold_stress import load_baseline
 
 BASE_PATH        = r'D:\Emotibit-Data\live_sessions'
 BASELINE_SECONDS = 60
-STRESS_SECONDS   = 120
+WINDOW_SECONDS   = 60      # each stress window
 API_URL          = 'http://localhost:8000/analyse'
+import threading
 
+# ── Signal streaming to dashboard ─────────────────────────────────────────────
 
-# ── Logging helper ────────────────────────────────────────────────────────────
+SIGNAL_URL = 'http://localhost:8000/signal'
+_signal_push_enabled = False
 
-class SessionLogger:
-    def __init__(self, session_path):
-        self.session_path = session_path
-        self.lines        = []
-        self.started_at   = datetime.datetime.now().isoformat()
-
-    def log(self, msg=''):
-        print(msg)
-        self.lines.append(str(msg))
-
-    def save(self, result_dict, phase):
-        session_code = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
-        payload = {
-            'session_code' : session_code,
-            'phase'        : phase,
-            'started_at'   : self.started_at,
-            'completed_at' : datetime.datetime.now().isoformat(),
-            'session_path' : self.session_path,
-            'result'       : result_dict,
-            'terminal_log' : self.lines,
-        }
-        log_dir  = os.path.join(BASE_PATH, 'logs')
-        os.makedirs(log_dir, exist_ok=True)
-        log_path = os.path.join(
-            log_dir, f'session_{phase}_{session_code}.json'
-        )
-        with open(log_path, 'w') as f:
-            json.dump(payload, f, indent=2)
-        print(f'\n  [LOG]  {phase} log saved → {log_path}')
-        return log_path
-
+def _push_signal_chunk(ppg_green, eda_vals, temp_vals, elapsed_sec):
+    """
+    Called by emotibit_capture every second during recording.
+    Fires-and-forgets to /signal endpoint — never blocks capture.
+    """
+    if not _signal_push_enabled:
+        return
+    def _send():
+        try:
+            requests.post(SIGNAL_URL, json={
+                'ppg_green'  : ppg_green,
+                'eda'        : eda_vals,
+                'temp'       : temp_vals,
+                'elapsed_sec': elapsed_sec,
+            }, timeout=2)
+        except Exception:
+            pass
+    threading.Thread(target=_send, daemon=True).start()
 
 # ── Serialisation ─────────────────────────────────────────────────────────────
 
@@ -67,104 +58,146 @@ def _s(v):
     return v
 
 
+# ── Session logger ────────────────────────────────────────────────────────────
+
+class SessionLogger:
+    def __init__(self, session_path):
+        self.session_path = session_path
+        self.lines        = []
+        self.started_at   = datetime.datetime.now().isoformat()
+
+    def log(self, msg=''):
+        print(msg)
+        self.lines.append(str(msg))
+
+    def save(self, result_dict, phase):
+        ts      = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
+        payload = {
+            'session_code': ts,
+            'phase'       : phase,
+            'started_at'  : self.started_at,
+            'completed_at': datetime.datetime.now().isoformat(),
+            'session_path': self.session_path,
+            'result'      : result_dict,
+            'terminal_log': self.lines,
+        }
+        log_dir  = os.path.join(BASE_PATH, 'logs')
+        os.makedirs(log_dir, exist_ok=True)
+        log_path = os.path.join(log_dir, f'session_{phase}_{ts}.json')
+        with open(log_path, 'w') as f:
+            json.dump(payload, f, indent=2)
+        print(f'\n  [LOG]  saved → {log_path}')
+        return log_path
+
+
 # ── Config override ───────────────────────────────────────────────────────────
 
-def set_config(folder):
+def _set_config(folder):
+    """Point config.py at the CSVs in folder. No module reload needed."""
     import config
     config.EDA_FILE = os.path.join(folder, 'eda_temp_emotibit.csv')
     config.PPG_FILE = os.path.join(folder, 'ppg_emotibit.csv')
     config.IMU_FILE = os.path.join(folder, 'acc_n_gyro.csv')
-    return config
 
 
-# ── Post to FastAPI dashboard ─────────────────────────────────────────────────
+# ── Run pipeline on a folder ──────────────────────────────────────────────────
 
-def post_to_dashboard(context, session_label):
+def _run_pipeline_stages(folder):
     """
-    POST context JSON to FastAPI /analyse endpoint.
-    FastAPI runs the LangGraph agent and saves result to history.
-    Dashboard picks it up on next poll.
+    Stage 0→2B on CSVs in folder.
+    Modules are reloaded each call so config path changes take effect.
     """
-    print(f'\n  [DASHBOARD] POSTing to {API_URL}...')
+    _set_config(folder)
+
+    import importlib
+    import pipeline.stage0_alignment as _s0
+    import pipeline.stage1_motion    as _s1
+    import pipeline.stage2a_ppg      as _s2a
+    import pipeline.stage2b_eda      as _s2b
+
+    importlib.reload(_s0)
+    importlib.reload(_s1)
+    importlib.reload(_s2a)
+    importlib.reload(_s2b)
+
+    s0  = _s0.run_stage0()
+    push_signal_to_dashboard(s0)
+    s1  = _s1.run_stage1(s0)
+    s2a = _s2a.run_stage2a(s1)
+    s2b = _s2b.run_stage2b(s2a)
+    return s2b
+
+
+# ── Post to dashboard ─────────────────────────────────────────────────────────
+
+def _post_to_dashboard(context, session_label, emotibit_live):
     try:
-        payload = {
-            'context'      : context,
-            'session_label': session_label,
-        }
-        response = requests.post(
+        resp = requests.post(
             API_URL,
-            json    = payload,
-            timeout = 60,    # agent call can take up to 10s
+            json    = {
+                'context'      : context,
+                'session_label': session_label,
+                'emotibit_live': emotibit_live,
+            },
+            timeout = 120,
         )
-        if response.status_code == 200:
-            data = response.json()
-            print(f'  [DASHBOARD] ✓ Result posted successfully')
-            print(f'  [DASHBOARD] Result     : {data.get("result")}')
-            print(f'  [DASHBOARD] Confidence : {data.get("confidence")}')
-            print(f'  [DASHBOARD] Advice     : {data.get("advice")}')
-            print(f'  [DASHBOARD] Latency    : {data.get("latency_ms")} ms')
-            return data
-        else:
-            print(f'  [DASHBOARD] ⚠ POST failed: {response.status_code} {response.text}')
-            return None
+        resp.raise_for_status()
+        data = resp.json()
+        print(f'  [API]  Result: {data.get("result")}  '
+              f'conf={data.get("confidence")}  '
+              f'judge={data.get("judge_score")}  '
+              f'latency={data.get("latency_ms")}ms')
+        print(f'  [API]  Advice    : {data.get("advice")}')
+        print(f'  [API]  Watch for : {data.get("watch_for")}')
+        return data
     except requests.exceptions.ConnectionError:
-        print(f'  [DASHBOARD] ⚠ FastAPI server not running at {API_URL}')
-        print(f'             Start with: uvicorn api.server:app --port 8000')
+        print(f'  [API]  ⚠ Server not running — result saved locally only')
+        print(f'         Start: uvicorn api.server:app --port 8000')
         return None
     except Exception as e:
-        print(f'  [DASHBOARD] ⚠ Error: {e}')
+        print(f'  [API]  ⚠ Error: {e}')
         return None
 
 
 # ── Phase 1: Baseline ─────────────────────────────────────────────────────────
 
 def run_baseline_phase(board, session_path, logger):
-    baseline_path = os.path.join(session_path, 'baseline')
-    os.makedirs(baseline_path, exist_ok=True)
+    baseline_folder = os.path.join(session_path, 'baseline')
+    os.makedirs(baseline_folder, exist_ok=True)
 
     logger.log('\n' + '='*60)
-    logger.log('  PHASE 1 — BASELINE CAPTURE')
-    logger.log('  Sit still, relax, breathe normally')
-    logger.log(f'  Duration: {BASELINE_SECONDS}s')
+    logger.log('  PHASE 1 — BASELINE  (60s)')
+    logger.log('  Sit still · relax · breathe normally')
     logger.log('='*60)
 
-    input('\n  Press Enter when ready to start baseline recording...')
+    input('\n  Press Enter when ready...')
+    
+    # Hook signal callback into capture module
+    import live.emotibit_capture as _cap
+    _cap.on_signal_chunk = _push_signal_chunk
 
-    result = capture_session(
-        board, baseline_path,
+    captured = capture_session(
+        board, baseline_folder,
         duration_seconds=BASELINE_SECONDS,
         label='baseline'
     )
-
-    if result is None:
-        logger.log('  ⚠ Baseline capture failed.')
+    if captured is None:
+        logger.log('  ⚠ Capture failed.')
         return None
 
-    logger.log(f'  ✓ Baseline saved → {baseline_path}')
+    s2b = _run_pipeline_stages(baseline_folder)
 
-    set_config(baseline_path)
-
-    from pipeline.stage0_alignment import run_stage0
-    from pipeline.stage1_motion    import run_stage1
-    from pipeline.stage2a_ppg      import run_stage2a
-    from pipeline.stage2b_eda      import run_stage2b
-    from pipeline.stage3_baseline  import run_stage3
-    from pipeline.plot_morphology  import plot_morphology
-
-    s0  = run_stage0()
-    s1  = run_stage1(s0)
-    s2a = run_stage2a(s1)
-    s2b = run_stage2b(s2a)
-
+    from pipeline.plot_morphology import plot_morphology
     plot_morphology(s2b, save_dir=session_path, label='baseline')
 
-    s3 = run_stage3(s2b)
-
+    from pipeline.stage3_baseline import run_stage3
+    s3       = run_stage3(s2b)
     baseline = s3['baseline']
-    logger.log('\n  [BASELINE] Personal baseline captured:')
-    logger.log(f'             hr_mean  : {baseline.get("hr_baseline")}')
-    logger.log(f'             rmssd    : {baseline.get("rmssd_baseline")}')
-    logger.log(f'             scl_mean : {baseline.get("scl_baseline")}')
+
+    logger.log('\n  [BASELINE]')
+    logger.log(f'    hr_mean  : {baseline.get("hr_baseline")}')
+    logger.log(f'    rmssd    : {baseline.get("rmssd_baseline")}')
+    logger.log(f'    scl_mean : {baseline.get("scl_baseline")}')
 
     logger.save({
         'phase'   : 'baseline',
@@ -176,137 +209,152 @@ def run_baseline_phase(board, session_path, logger):
     return s3
 
 
-# ── Phase 2: Stress ───────────────────────────────────────────────────────────
+# ── Process one stress window ─────────────────────────────────────────────────
 
-def run_stress_phase(board, session_path, logger):
-    stress_path = os.path.join(session_path, 'stress')
-    os.makedirs(stress_path, exist_ok=True)
+def _process_window(board, session_path, window_num, logger):
+    """
+    Capture one 60s window, run pipeline, classify, post to dashboard.
+    Returns True if successful, False if capture failed.
+    """
+    window_folder = os.path.join(
+        session_path, f'window_{window_num:03d}'
+    )
+    os.makedirs(window_folder, exist_ok=True)
 
-    logger.log('\n' + '='*60)
-    logger.log('  PHASE 2 — STRESS RECORDING')
-    logger.log('  Start mental math: 300 - 7 = 293 - 7 = 286 ...')
-    logger.log('  Keep going, do not stop')
-    logger.log(f'  Duration: {STRESS_SECONDS}s')
-    logger.log('='*60)
+    logger.log(f'\n{"─"*60}')
+    logger.log(f'  WINDOW {window_num}  —  {WINDOW_SECONDS}s recording')
+    logger.log(f'{"─"*60}')
+    
+    # Hook signal callback into capture module
+    import live.emotibit_capture as _cap
+    _cap.on_signal_chunk = _push_signal_chunk
+    
+    import time
+    print('  Starting in 5 seconds — stay still...')
+    for i in range(5, 0, -1):
+        print(f'  {i}...', end='\r')
+        time.sleep(1)
 
-    input('\n  Press Enter when ready to start stress recording...')
-
-    result = capture_session(
-        board, stress_path,
-        duration_seconds=STRESS_SECONDS,
+    # ── Capture ───────────────────────────────────────────────────
+    captured = capture_session(
+        board, window_folder,
+        duration_seconds=WINDOW_SECONDS,
         label='stress'
     )
+    if captured is None:
+        logger.log(f'  ⚠ Window {window_num} capture failed — skipping')
+        return False
 
-    if result is None:
-        logger.log('  ⚠ Stress capture failed.')
-        return None
+    # ── Pipeline ──────────────────────────────────────────────────
+    try:
+        s2b = _run_pipeline_stages(window_folder)
+    except Exception as e:
+        logger.log(f'  ⚠ Pipeline error: {e}')
+        traceback.print_exc()
+        return False
 
-    logger.log(f'  ✓ Stress saved → {stress_path}')
+    # ── Plot ──────────────────────────────────────────────────────
+    from pipeline.plot_morphology import plot_morphology
+    plot_morphology(
+        s2b,
+        save_dir=window_folder,
+        label=f'window_{window_num:03d}'
+    )
 
-    set_config(stress_path)
-
-    import importlib
-    import pipeline.stage0_alignment as m0
-    import pipeline.stage1_motion    as m1
-    import pipeline.stage2a_ppg      as m2a
-    import pipeline.stage2b_eda      as m2b
-    import pipeline.stage4_classify  as m4
-    from pipeline.plot_morphology    import plot_morphology
-
-    importlib.reload(m0)
-    importlib.reload(m1)
-    importlib.reload(m2a)
-    importlib.reload(m2b)
-    importlib.reload(m4)
-
-    s0  = m0.run_stage0()
-    s1  = m1.run_stage1(s0)
-    s2a = m2a.run_stage2a(s1)
-    s2b = m2b.run_stage2b(s2a)
-
-    plot_morphology(s2b, save_dir=session_path, label='stress')
-
+    # ── Classify ──────────────────────────────────────────────────
     baseline = load_baseline()
     if baseline is None:
-        logger.log('  ⚠ No baseline found.')
-        return None
+        logger.log('  ⚠ No baseline — skipping classification')
+        return False
 
     s2b['baseline'] = baseline
     s3 = {**s2b, 'baseline': baseline}
-    s4 = m4.run_stage4(s3)
 
-    # ── Build context (Phase A) ───────────────────────────────────
+    from pipeline.stage4_classify import run_stage4
+    s4 = run_stage4(s3)
+
+    # ── Context + POST ────────────────────────────────────────────
     from agent.context_builder import build_context
-    session_code = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
+    session_label = (
+        f'window_{window_num:03d}_'
+        f'{datetime.datetime.now().strftime("%H%M%S")}'
+    )
     context = build_context(
         s4,
         baseline=baseline,
-        session_label=f'stress_{session_code}'
+        session_label=session_label
     )
 
-    # ── POST to FastAPI → LangGraph agent runs → dashboard updates ─
-    dashboard_result = post_to_dashboard(
+    api_result = _post_to_dashboard(
         context,
-        session_label=f'stress_{session_code}'
+        session_label=session_label,
+        emotibit_live=True
     )
 
-    return s4, context, dashboard_result
-
-
-# ── Print final result ────────────────────────────────────────────────────────
-
-def print_final(s4, dashboard_result, logger):
+    # ── Terminal summary ──────────────────────────────────────────
     label   = s4['label']
     prob    = s4['confidence']
     verdict = 'STRESS' if label == 1 else 'CALM'
-    bar     = '█' * int(prob * 30)
-    empty   = '░' * (30 - int(prob * 30))
+    bar     = '█' * int(prob * 20)
+    empty   = '░' * (20 - int(prob * 20))
 
-    logger.log('\n' + '█'*60)
-    logger.log('█' + ' '*58 + '█')
-    logger.log('█' + f'  RESULT : {verdict}'.center(58) + '█')
-    logger.log('█' + f'  [{bar}{empty}]  {prob:.2f}'.center(58) + '█')
-    logger.log('█' + ' '*58 + '█')
-    logger.log('█'*60)
+    logger.log(f'\n  Window {window_num} result:')
+    logger.log(f'  {verdict}  [{bar}{empty}]  {prob:.2f}')
+    logger.log(f'  {"─"*50}')
+    for feat, v_str in s4['detail'].items():
+        logger.log(f'  {feat:<18} : {v_str}')
+    logger.log(f'  {"─"*50}')
 
-    if dashboard_result:
-        logger.log(f'\n  [DASHBOARD] Advice: {dashboard_result.get("advice")}')
-        logger.log(f'  [DASHBOARD] Watch : {dashboard_result.get("watch_for")}')
-        logger.log(f'  [DASHBOARD] Judge : {dashboard_result.get("judge_score")} / 10')
-        logger.log(f'  [DASHBOARD] Latency: {dashboard_result.get("latency_ms")} ms')
-    else:
-        logger.log('\n  [DASHBOARD] ⚠ Dashboard not updated — server may not be running')
+    # ── Save window log ───────────────────────────────────────────
+    log_data = {
+        'window'        : window_num,
+        'label'         : int(s4['label']),
+        'verdict'       : verdict,
+        'confidence'    : round(float(s4['confidence']), 4),
+        'features'      : {k: _s(v) for k, v in s4['features'].items()},
+        'per_feature'   : {k: str(v) for k, v in s4['detail'].items()},
+        'emotibit_live' : True,
+        'api_advice'    : api_result.get('advice') if api_result else None,
+    }
+    log_path = os.path.join(
+        window_folder,
+        f'result_window_{window_num:03d}.json'
+    )
+    with open(log_path, 'w') as f:
+        json.dump(log_data, f, indent=2)
 
-    logger.log('\n  Per-feature breakdown:')
-    logger.log(f'  {"─"*52}')
-    for feat, verdict_str in s4['detail'].items():
-        logger.log(f'  {feat:<18} : {verdict_str}')
-    logger.log(f'  {"─"*52}')
+    return True
 
 
 # ── Main ──────────────────────────────────────────────────────────────────────
 
 def run_live():
-    print()
-    print('█'*60)
+    print('\n' + '█'*60)
     print('█' + '  EmotiBit Live Stress Detection'.center(58) + '█')
-    print('█' + '  Phase 1: 60s baseline  →  Phase 2: 120s stress'.center(58) + '█')
+    print('█' + '  60s baseline  then  continuous 60s windows'.center(58) + '█')
     print('█'*60)
     print(f'\n  Save path  : {BASE_PATH}')
     print(f'  Dashboard  : {API_URL}')
-    print(f'  Press Ctrl+C to abort at any time\n')
+    print(f'  Press Ctrl+C to stop at any time\n')
 
-    # ── Check if dashboard is running ─────────────────────────────
+    # ── Check dashboard ───────────────────────────────────────────
+    # try:
+    #     r = requests.get('http://localhost:8000/health', timeout=3)
+    #     if r.status_code == 200:
+    #         print('  [API]  ✓ Dashboard server detected')
+    # except Exception:
+    #     print('  [API]  ⚠ Dashboard not running — results saved locally only')
+    #     print('         Start: uvicorn api.server:app --port 8000\n')
+    
+    # Enable signal streaming only if dashboard is reachable
+    global _signal_push_enabled
     try:
         r = requests.get('http://localhost:8000/health', timeout=3)
         if r.status_code == 200:
-            print('  [DASHBOARD] ✓ FastAPI server detected at localhost:8000')
-        else:
-            print('  [DASHBOARD] ⚠ Server responded but may have issues')
+            _signal_push_enabled = True
+            print('  [STREAM] Live signal streaming enabled')
     except Exception:
-        print('  [DASHBOARD] ⚠ FastAPI server NOT detected at localhost:8000')
-        print('             Results will still be saved locally.')
-        print('             To enable dashboard: uvicorn api.server:app --port 8000\n')
+        _signal_push_enabled = False
 
     # ── Session folder ────────────────────────────────────────────
     ts           = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
@@ -314,54 +362,69 @@ def run_live():
     os.makedirs(session_path, exist_ok=True)
 
     logger = SessionLogger(session_path)
-
-    # ── Detect hardware ───────────────────────────────────────────
-    board = detect_emotibit(timeout_sec=15)
+    board  = detect_emotibit(timeout_sec=30)
 
     try:
         # ── Phase 1: Baseline ─────────────────────────────────────
         s3 = run_baseline_phase(board, session_path, logger)
         if s3 is None:
-            print('  ⚠ Baseline phase failed — aborting.')
+            print('  ⚠ Baseline failed — aborting.')
             return
 
-        # ── Phase 2: Stress ───────────────────────────────────────
-        stress_result = run_stress_phase(board, session_path, logger)
-        if stress_result is None:
-            print('  ⚠ Stress phase failed — aborting.')
-            return
+        # ── Continuous windows until Ctrl+C ───────────────────────
+        print('\n' + '='*60)
+        print('  CONTINUOUS MONITORING — press Ctrl+C to stop')
+        print('='*60)
 
-        s4, context, dashboard_result = stress_result
-
-        # ── Final result ──────────────────────────────────────────
-        print_final(s4, dashboard_result, logger)
-
-        # ── Save stress phase log ─────────────────────────────────
-        result_dict = {
-            'label'              : int(s4['label']),
-            'verdict'            : 'STRESS' if s4['label'] == 1 else 'CALM',
-            'confidence'         : round(float(s4['confidence']), 4),
-            'features'           : {k: _s(v) for k, v in s4['features'].items()},
-            'per_feature_verdict': {k: str(v) for k, v in s4['detail'].items()},
-            'hrv'                : {k: _s(v) for k, v in s4['hrv_features'].items()},
-            'eda'                : {k: _s(v) for k, v in s4['eda_features'].items()},
-            'dashboard_result'   : dashboard_result,
-        }
-        logger.save(result_dict, phase='stress')
+        window_num = 1
+        while True:
+            success = _process_window(
+                board, session_path, window_num, logger
+            )
+            if not success:
+                logger.log(f'  Window {window_num} failed — continuing to next')
+            window_num += 1
+            # no sleep — next capture starts immediately after POST returns
 
     except KeyboardInterrupt:
-        print('\n\n  Aborted by user.')
+        print('\n\n' + '='*60)
+        print(f'  Session stopped by user after {window_num - 1} window(s).')
+        print('='*60)
 
     except Exception as e:
-        print(f'\n  ⚠ Error: {e}')
+        print(f'\n  ⚠ Unexpected error: {e}')
         traceback.print_exc()
 
     finally:
         try:
             board.release_session()
+            print('\n  EmotiBit session released.')
         except Exception:
             pass
 
+        print(f'\n  Session data saved → {session_path}')
 
+def push_signal_to_dashboard(stage0_out, n_points=75):
+    """
+    Push latest raw signal chunk to FastAPI /signal endpoint.
+    Called every window so dashboard charts update.
+    """
+    try:
+        ppg   = stage0_out.get('ppg_green', [])
+        eda   = stage0_out.get('eda', [])
+        temp  = stage0_out.get('temp_1', [])
+
+        payload = {
+            'ppg_green': ppg[-n_points:].tolist() if hasattr(ppg, 'tolist') else list(ppg[-n_points:]),
+            'eda'      : eda[-n_points:].tolist() if hasattr(eda, 'tolist') else list(eda[-n_points:]),
+            'temp'     : temp[-n_points:].tolist() if hasattr(temp, 'tolist') else list(temp[-n_points:]),
+        }
+        requests.post(
+            'http://localhost:8000/signal',
+            json=payload,
+            timeout=3,
+        )
+    except Exception:
+        pass  # silently ignore if server not running
 if __name__ == '__main__':
     run_live()

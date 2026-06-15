@@ -5,6 +5,7 @@ import sys, os
 sys.path.append(os.path.dirname(os.path.dirname(__file__)))
 from config import *
 from scipy.signal import butter, sosfiltfilt, welch
+from scipy.interpolate import interp1d
 from pipeline.stage0_alignment import run_stage0
 from pipeline.stage1_motion import run_stage1
 
@@ -17,15 +18,6 @@ def butter_bandpass(data, low, high, fs, order=3):
 
 
 def svd_motion_removal(ir, red, green, motion_mask, window_times, fs):
-    """
-    Lee et al. SVD-based motion removal.
-    For each motion-flagged 5s window:
-      1. Stack IR, Red, Green into 3×N matrix
-      2. SVD decompose
-      3. Zero singular vectors correlated with motion reference
-      4. Reconstruct clean signal
-    Clean windows are passed through untouched.
-    """
     win       = int(5.0 * fs)
     green_out = green.copy()
 
@@ -36,35 +28,30 @@ def svd_motion_removal(ir, red, green, motion_mask, window_times, fs):
             ir[start:end],
             red[start:end],
             green[start:end],
-        ]).astype(float)   # (3, win)
+        ]).astype(float)
 
         if not flagged:
-            continue       # clean window — pass through untouched
+            continue
 
-        # SVD
         try:
             U, S, Vt = np.linalg.svd(seg, full_matrices=False)
         except np.linalg.LinAlgError:
             continue
 
-        # Motion reference: mean of all three channels (common-mode = motion)
         motion_ref = seg.mean(axis=0)
         motion_ref = motion_ref / (np.linalg.norm(motion_ref) + 1e-9)
 
-        # Correlate each right-singular vector with motion reference
         corr = np.array([
             abs(float(np.corrcoef(Vt[j], motion_ref)[0, 1]))
             for j in range(Vt.shape[0])
         ])
 
-        # Zero out components with correlation > 0.7
         S_clean = S.copy()
         for j, c in enumerate(corr):
             if c > 0.7:
                 S_clean[j] = 0.0
 
-        # Reconstruct — take green channel (row 2)
-        seg_clean    = (U * S_clean) @ Vt
+        seg_clean            = (U * S_clean) @ Vt
         green_out[start:end] = seg_clean[2]
 
     n_cleaned = int(motion_mask.sum())
@@ -78,13 +65,9 @@ def svd_motion_removal(ir, red, green, motion_mask, window_times, fs):
 
 
 def detect_peaks_heartpy(ppg, fs):
-    """
-    HeartPy peak detection on cleaned, bandpassed PPG.
-    Returns peak indices and working_data dict.
-    """
     import heartpy as hp
     try:
-        wd, m = hp.process(ppg, sample_rate=fs)
+        wd, m = hp.process(ppg, sample_rate=fs, bpmmin=40, bpmmax=200)
         peaks = np.array(wd['peaklist'], dtype=int)
         print(f'\n  [PEAKS] HeartPy detected       : {len(peaks)} peaks')
         return peaks, wd, m
@@ -100,11 +83,6 @@ def detect_peaks_heartpy(ppg, fs):
 
 
 def clean_rr_intervals(peaks, fs):
-    """
-    1. Remove physiologically impossible IBIs (<300ms or >2000ms)
-    2. Remove ectopic beats (>20% deviation from local median RR)
-    Returns: clean peak indices, clean IBI array (ms)
-    """
     if len(peaks) < 2:
         return peaks, np.array([])
 
@@ -113,17 +91,17 @@ def clean_rr_intervals(peaks, fs):
     ibi_clean = ibi_ms[valid]
     peaks_mid = peaks[:-1][valid]
 
-    # Ectopic removal — 20% deviation from local median (window=5 beats)
+    # Ectopic removal — 30% deviation from local median (loosened from 20%)
     if len(ibi_clean) > 5:
         keep = np.ones(len(ibi_clean), dtype=bool)
         for i in range(len(ibi_clean)):
-            lo = max(0, i - 2)
-            hi = min(len(ibi_clean), i + 3)
+            lo        = max(0, i - 2)
+            hi        = min(len(ibi_clean), i + 3)
             local_med = np.median(ibi_clean[lo:hi])
-            if abs(ibi_clean[i] - local_med) / (local_med + 1e-9) > 0.20:
+            if abs(ibi_clean[i] - local_med) / (local_med + 1e-9) > 0.30:
                 keep[i] = False
-        ibi_clean  = ibi_clean[keep]
-        peaks_mid  = peaks_mid[keep]
+        ibi_clean = ibi_clean[keep]
+        peaks_mid = peaks_mid[keep]
 
     n_removed = len(ibi_ms) - len(ibi_clean)
     print(f'\n  [RR]    Raw IBIs               : {len(ibi_ms)}')
@@ -137,10 +115,6 @@ def clean_rr_intervals(peaks, fs):
 
 
 def extract_hrv_features(ibi_ms, fs_rr=4.0):
-    """
-    Compute HRV features from clean IBI series.
-    LF/HF via Welch on uniformly resampled RR tachogram.
-    """
     if len(ibi_ms) < 4:
         return {k: np.nan for k in
                 ['hr_mean', 'rmssd', 'pnn50', 'lf_hf_ratio']}
@@ -149,18 +123,17 @@ def extract_hrv_features(ibi_ms, fs_rr=4.0):
     rmssd   = float(np.sqrt(np.mean(np.diff(ibi_ms) ** 2)))
     pnn50   = float(100.0 * np.mean(np.abs(np.diff(ibi_ms)) > 50))
 
-    # Resample RR onto uniform 4 Hz grid for spectral analysis
-    t_rr     = np.cumsum(ibi_ms) / 1000.0
-    t_rr    -= t_rr[0]
-    t_uni    = np.arange(0, t_rr[-1], 1.0 / fs_rr)
-    rr_uni   = np.interp(t_uni, t_rr, ibi_ms)
+    t_rr  = np.cumsum(ibi_ms) / 1000.0
+    t_rr -= t_rr[0]
+    t_uni = np.arange(0, t_rr[-1], 1.0 / fs_rr)
+    rr_uni = np.interp(t_uni, t_rr, ibi_ms)
 
     lf_hf = np.nan
     if len(rr_uni) >= 16:
         freqs, psd = welch(rr_uni, fs=fs_rr,
                            nperseg=min(len(rr_uni), 64))
-        lf  = psd[(freqs >= 0.04) & (freqs < 0.15)].sum()
-        hf  = psd[(freqs >= 0.15) & (freqs < 0.40)].sum()
+        lf    = psd[(freqs >= 0.04) & (freqs < 0.15)].sum()
+        hf    = psd[(freqs >= 0.15) & (freqs < 0.40)].sum()
         lf_hf = float(lf / (hf + 1e-10))
 
     return {
@@ -176,14 +149,34 @@ def run_stage2a(stage1_out):
     print('  STAGE 2A: PPG Pipeline → HR Features')
     print('='*60)
 
-    fs           = stage1_out['fs']
+    fs_orig      = stage1_out['fs']          # 15 Hz — the grid rate from stage0
+    fs           = 25                         # upsample PPG to 25 Hz for peak detection
     motion_mask  = stage1_out['motion_mask']
-    window_times = stage1_out['window_times']
+    t_orig       = stage1_out['time']
+
+    # ── Upsample PPG channels from 15 Hz → 25 Hz ─────────────────
+    t_25 = np.linspace(t_orig[0], t_orig[-1],
+                       int((t_orig[-1] - t_orig[0]) * fs))
+
+    def _upsample(sig):
+        return interp1d(t_orig, sig, kind='cubic',
+                        fill_value='extrapolate')(t_25)
+
+    ppg_ir_up    = _upsample(stage1_out['ppg_ir'])
+    ppg_red_up   = _upsample(stage1_out['ppg_red'])
+    ppg_green_up = _upsample(stage1_out['ppg_green'])
+
+    # motion_mask is per 5s window — window count stays the same,
+    # only sample count per window changes (75 → 125 samples)
+    window_times_25 = [i * 5.0 for i in range(len(motion_mask))]
+
+    print(f'\n  [UP]    PPG upsampled : {fs_orig} Hz → {fs} Hz')
+    print(f'          New samples    : {len(t_25)}')
 
     # ── Step 1: Bandpass 0.5–4 Hz ────────────────────────────────
-    ir_bp  = butter_bandpass(stage1_out['ppg_ir'],    0.5, 4.0, fs)
-    red_bp = butter_bandpass(stage1_out['ppg_red'],   0.5, 4.0, fs)
-    grn_bp = butter_bandpass(stage1_out['ppg_green'], 0.5, 4.0, fs)
+    ir_bp  = butter_bandpass(ppg_ir_up,    0.5, 4.0, fs)
+    red_bp = butter_bandpass(ppg_red_up,   0.5, 4.0, fs)
+    grn_bp = butter_bandpass(ppg_green_up, 0.5, 4.0, fs)
 
     print(f'\n  [BP]    Bandpass 0.5–4 Hz (order=3)')
     print(f'          Green std  : {grn_bp.std():.4f}')
@@ -191,7 +184,7 @@ def run_stage2a(stage1_out):
 
     # ── Step 2: SVD motion removal ────────────────────────────────
     grn_clean = svd_motion_removal(
-        ir_bp, red_bp, grn_bp, motion_mask, window_times, fs
+        ir_bp, red_bp, grn_bp, motion_mask, window_times_25, fs
     )
 
     # ── Normalize ─────────────────────────────────────────────────
@@ -203,7 +196,7 @@ def run_stage2a(stage1_out):
 
     print(f'\n  [NORM]  Post-SVD std   : {grn_norm.std():.4f}')
 
-    # ── Step 3: Peak detection ────────────────────────────────────
+    # ── Step 3: Peak detection at 25 Hz ──────────────────────────
     peaks, wd, m = detect_peaks_heartpy(grn_norm, fs)
 
     # ── Step 4: RR cleaning ───────────────────────────────────────
@@ -230,8 +223,8 @@ def run_stage2a(stage1_out):
 
     return {
         **stage1_out,
-        'ppg_green_bp'   : grn_bp,       # after bandpass, before SVD
-        'ppg_green_clean': grn_norm,      # after SVD + normalize
+        'ppg_green_bp'   : grn_bp,
+        'ppg_green_clean': grn_norm,
         'ppg_peaks'      : peaks_clean,
         'ibi_ms'         : ibi_clean,
         'hrv_features'   : hrv,
@@ -239,6 +232,6 @@ def run_stage2a(stage1_out):
 
 
 if __name__ == '__main__':
-    s0 = run_stage0()
-    s1 = run_stage1(s0)
+    s0  = run_stage0()
+    s1  = run_stage1(s0)
     s2a = run_stage2a(s1)

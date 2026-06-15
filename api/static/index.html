@@ -16,7 +16,6 @@
       padding: 24px;
     }
 
-    /* ── Header ── */
     .header {
       background: #ffffff;
       border: 1px solid #e0e0e0;
@@ -28,206 +27,83 @@
       margin-bottom: 16px;
       box-shadow: 0 1px 4px rgba(0,0,0,0.06);
     }
+    .header h1 { font-size: 18px; font-weight: 700; color: #1a1a2e; }
+    .header .subtitle { font-size: 12px; color: #888; margin-top: 3px; }
+    .header-right { display: flex; align-items: center; gap: 12px; }
 
-    .header h1 {
-      font-size: 18px;
-      font-weight: 700;
-      color: #1a1a2e;
-    }
-
-    .header .subtitle {
-      font-size: 12px;
-      color: #888;
-      margin-top: 3px;
-    }
-
-    .header-right {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-
-    /* ── EmotiBit status banner ── */
     .status-banner {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 8px 14px;
-      border-radius: 20px;
-      font-size: 13px;
-      font-weight: 600;
-      border: 1px solid transparent;
-      transition: all 0.3s ease;
+      display: flex; align-items: center; gap: 8px;
+      padding: 8px 14px; border-radius: 20px;
+      font-size: 13px; font-weight: 600;
+      border: 1px solid transparent; transition: all 0.3s ease;
     }
+    .status-banner.connected    { background: #eafaf1; color: #1e8449; border-color: #a9dfbf; }
+    .status-banner.disconnected { background: #fef9e7; color: #b7770d; border-color: #f9e79f; }
+    .status-banner.checking     { background: #eaf2ff; color: #2471a3; border-color: #aed6f1; }
 
-    .status-banner.connected {
-      background: #eafaf1;
-      color: #1e8449;
-      border-color: #a9dfbf;
-    }
-
-    .status-banner.disconnected {
-      background: #fef9e7;
-      color: #b7770d;
-      border-color: #f9e79f;
-    }
-
-    .status-banner.checking {
-      background: #eaf2ff;
-      color: #2471a3;
-      border-color: #aed6f1;
-    }
-
-    .status-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      flex-shrink: 0;
-    }
-
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
     .status-dot.green  { background: #2ecc71; animation: pulse 2s infinite; }
     .status-dot.orange { background: #f39c12; }
     .status-dot.blue   { background: #3498db; animation: pulse 1s infinite; }
 
-    @keyframes pulse {
-      0%, 100% { opacity: 1; }
-      50%       { opacity: 0.3; }
-    }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
 
-    /* ── Restart button ── */
     .btn-restart {
-      padding: 8px 16px;
-      background: #ffffff;
-      border: 1px solid #ddd;
-      border-radius: 8px;
-      font-size: 13px;
-      font-weight: 600;
-      color: #444;
-      cursor: pointer;
-      transition: all 0.2s;
+      padding: 8px 16px; background: #ffffff;
+      border: 1px solid #ddd; border-radius: 8px;
+      font-size: 13px; font-weight: 600; color: #444;
+      cursor: pointer; transition: all 0.2s;
     }
+    .btn-restart:hover  { background: #f5f5f5; border-color: #bbb; }
+    .btn-restart:active { background: #eee; }
 
-    .btn-restart:hover {
-      background: #f5f5f5;
-      border-color: #bbb;
-    }
-
-    .btn-restart:active {
-      background: #eee;
-    }
-
-    /* ── Cards ── */
     .grid   { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
     .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 16px; }
 
     .card {
-      background: #ffffff;
-      border: 1px solid #e0e0e0;
-      border-radius: 12px;
-      padding: 18px 20px;
+      background: #ffffff; border: 1px solid #e0e0e0;
+      border-radius: 12px; padding: 18px 20px;
       box-shadow: 0 1px 4px rgba(0,0,0,0.05);
     }
-
     .card.stress-card { border-left: 4px solid #e74c3c; }
     .card.calm-card   { border-left: 4px solid #2ecc71; }
 
     .card-label {
-      font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: #999;
-      margin-bottom: 10px;
+      font-size: 11px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.08em;
+      color: #999; margin-bottom: 10px;
     }
 
-    /* ── Result badge ── */
     .result-badge {
-      display: inline-block;
-      padding: 6px 18px;
-      border-radius: 20px;
-      font-size: 22px;
-      font-weight: 800;
-      letter-spacing: 0.05em;
+      display: inline-block; padding: 6px 18px;
+      border-radius: 20px; font-size: 22px;
+      font-weight: 800; letter-spacing: 0.05em;
     }
+    .result-badge.STRESS { background: #fdedec; color: #c0392b; border: 1px solid #f5b7b1; }
+    .result-badge.CALM   { background: #eafaf1; color: #1e8449; border: 1px solid #a9dfbf; }
+    .result-badge.unknown{ background: #f5f5f5; color: #999;    border: 1px solid #ddd; }
 
-    .result-badge.STRESS {
-      background: #fdedec;
-      color: #c0392b;
-      border: 1px solid #f5b7b1;
-    }
-
-    .result-badge.CALM {
-      background: #eafaf1;
-      color: #1e8449;
-      border: 1px solid #a9dfbf;
-    }
-
-    .result-badge.unknown {
-      background: #f5f5f5;
-      color: #999;
-      border: 1px solid #ddd;
-    }
-
-    /* ── Confidence bar ── */
     .confidence-bar-wrap { margin-top: 12px; }
+    .confidence-bar-bg { background: #f0f0f0; border-radius: 4px; height: 8px; overflow: hidden; }
+    .confidence-bar-fill { height: 100%; border-radius: 4px; transition: width 0.5s ease; }
+    .confidence-label { font-size: 12px; color: #999; margin-top: 6px; }
 
-    .confidence-bar-bg {
-      background: #f0f0f0;
-      border-radius: 4px;
-      height: 8px;
-      overflow: hidden;
-    }
-
-    .confidence-bar-fill {
-      height: 100%;
-      border-radius: 4px;
-      transition: width 0.5s ease;
-    }
-
-    .confidence-label {
-      font-size: 12px;
-      color: #999;
-      margin-top: 6px;
-    }
-
-    /* ── Latency badge ── */
     .latency-badge {
-      display: inline-block;
-      margin-top: 8px;
-      padding: 3px 10px;
-      background: #f0f2f5;
-      border-radius: 12px;
-      font-size: 11px;
-      color: #666;
-      font-weight: 600;
+      display: inline-block; margin-top: 8px; padding: 3px 10px;
+      background: #f0f2f5; border-radius: 12px;
+      font-size: 11px; color: #666; font-weight: 600;
     }
 
-    /* ── Advice ── */
-    .advice-text {
-      font-size: 15px;
-      line-height: 1.7;
-      color: #1a1a2e;
+    .advice-text { font-size: 15px; line-height: 1.7; color: #1a1a2e; }
+    .watch-text  {
+      font-size: 13px; line-height: 1.6; color: #666;
+      margin-top: 10px; padding-top: 10px; border-top: 1px solid #f0f0f0;
     }
 
-    .watch-text {
-      font-size: 13px;
-      line-height: 1.6;
-      color: #666;
-      margin-top: 10px;
-      padding-top: 10px;
-      border-top: 1px solid #f0f0f0;
-    }
-
-    /* ── Metrics ── */
     .metric {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 7px 0;
-      border-bottom: 1px solid #f5f5f5;
-      font-size: 13px;
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 7px 0; border-bottom: 1px solid #f5f5f5; font-size: 13px;
     }
-
     .metric:last-child { border-bottom: none; }
     .metric-label { color: #888; }
     .metric-value { font-weight: 700; color: #1a1a2e; }
@@ -235,31 +111,41 @@
     .metric-value.warn { color: #b7770d; }
     .metric-value.bad  { color: #c0392b; }
 
-    /* ── Judge score ── */
-    .judge-score {
-      font-size: 32px;
-      font-weight: 800;
-      color: #2471a3;
-    }
+    .judge-score { font-size: 32px; font-weight: 800; color: #2471a3; }
+    .judge-sub   { font-size: 12px; color: #999; margin-top: 4px; }
+    .sources     { font-size: 11px; color: #aaa; margin-top: 8px; }
 
-    .judge-sub  { font-size: 12px; color: #999; margin-top: 4px; }
-    .sources    { font-size: 11px; color: #aaa; margin-top: 8px; }
-
-    /* ── Warnings ── */
     .warnings-list { list-style: none; margin-top: 6px; }
-
     .warnings-list li {
-      font-size: 12px;
-      color: #b7770d;
-      padding: 4px 0 4px 18px;
-      position: relative;
+      font-size: 12px; color: #b7770d;
+      padding: 4px 0 4px 18px; position: relative;
     }
+    .warnings-list li::before { content: '⚠'; position: absolute; left: 0; font-size: 10px; }
 
-    .warnings-list li::before {
-      content: '⚠';
-      position: absolute;
-      left: 0;
-      font-size: 10px;
+    /* ── Feature pills ── */
+    .feature-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .feature-pill {
+      background: white; border-radius: 10px;
+      border: 1px solid #e8eaed; padding: 12px 8px;
+      text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+    .feature-pill-label {
+      font-size: 9px; color: #999;
+      text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 6px;
+    }
+    .feature-pill-value {
+      font-size: 15px; font-weight: 700; color: #222; transition: color 0.4s;
+    }
+    .feature-pill-value.stress { color: #c0392b; }
+    .feature-pill-value.calm   { color: #1e8449; }
+    .feature-pill-value.updated { color: #2980b9; }
+    .feature-pill-delta {
+      font-size: 10px; color: #aaa; margin-top: 3px;
     }
 
     /* ── Chart ── */
@@ -267,62 +153,31 @@
 
     /* ── Log viewer ── */
     .log-viewer {
-      background: #1a1a2e;
-      border-radius: 8px;
-      padding: 14px;
-      height: 180px;
-      overflow-y: auto;
+      background: #1a1a2e; border-radius: 8px; padding: 14px;
+      height: 180px; overflow-y: auto;
       font-family: 'Courier New', monospace;
-      font-size: 11px;
-      line-height: 1.6;
-      color: #a8b2d8;
-      margin-top: 10px;
+      font-size: 11px; line-height: 1.6; color: #a8b2d8; margin-top: 10px;
     }
-
     .log-line { padding: 1px 0; }
     .log-line.error { color: #e74c3c; }
     .log-line.info  { color: #a8b2d8; }
 
-    /* ── Footer ── */
     .footer {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-top: 16px;
-      font-size: 11px;
-      color: #bbb;
+      display: flex; justify-content: space-between; align-items: center;
+      margin-top: 16px; font-size: 11px; color: #bbb;
     }
-
-    .no-data {
-      text-align: center;
-      color: #bbb;
-      padding: 24px 0;
-      font-size: 13px;
-    }
-
+    .no-data { text-align: center; color: #bbb; padding: 24px 0; font-size: 13px; }
     .session-label { font-size: 11px; color: #aaa; margin-top: 6px; }
 
-    /* ── Restart toast ── */
     .toast {
-      position: fixed;
-      bottom: 24px;
-      right: 24px;
-      background: #1a1a2e;
-      color: #fff;
-      padding: 12px 20px;
-      border-radius: 8px;
-      font-size: 13px;
-      display: none;
-      z-index: 999;
+      position: fixed; bottom: 24px; right: 24px;
+      background: #1a1a2e; color: #fff;
+      padding: 12px 20px; border-radius: 8px;
+      font-size: 13px; display: none; z-index: 999;
       box-shadow: 0 4px 16px rgba(0,0,0,0.2);
     }
-
     .toast.show { display: block; animation: fadeIn 0.3s ease; }
-
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(8px); }
-      to   { opacity: 1; transform: translateY(0); }
-    }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
   </style>
 </head>
 <body>
@@ -339,6 +194,7 @@
       <span id="statusText">Checking EmotiBit...</span>
     </div>
     <button class="btn-restart" onclick="restartSystem()">↺ Restart</button>
+    <button class="btn-restart" onclick="deleteHistory()" style="color:#c0392b; border-color:#f5b7b1;">🗑 Clear History</button>
   </div>
 </div>
 
@@ -365,7 +221,7 @@
     <div class="no-data" id="advicePlaceholder">Advice appears after first session</div>
     <div id="adviceContent" style="display:none;">
       <div class="advice-text" id="adviceText"></div>
-      <div class="watch-text" id="watchText"></div>
+      <div class="watch-text"  id="watchText"></div>
     </div>
   </div>
 </div>
@@ -378,14 +234,12 @@
       <div class="no-data" style="padding:16px 0; font-size:12px;">—</div>
     </div>
   </div>
-
   <div class="card">
     <div class="card-label">Judge Score</div>
     <div class="judge-score" id="judgeScore">—</div>
     <div class="judge-sub"   id="judgeRetries"></div>
     <div class="sources"     id="sourcesText"></div>
   </div>
-
   <div class="card">
     <div class="card-label">Warnings</div>
     <div id="warningsContent">
@@ -394,7 +248,41 @@
   </div>
 </div>
 
-<!-- Row 3: History chart -->
+<!-- Feature pills -->
+<div class="feature-grid">
+  <div class="feature-pill">
+    <div class="feature-pill-label">HR Mean</div>
+    <div class="feature-pill-value" id="feat_hr">—</div>
+    <div class="feature-pill-delta" id="feat_hr_delta"></div>
+  </div>
+  <div class="feature-pill">
+    <div class="feature-pill-label">RMSSD</div>
+    <div class="feature-pill-value" id="feat_rmssd">—</div>
+    <div class="feature-pill-delta" id="feat_rmssd_delta"></div>
+  </div>
+  <div class="feature-pill">
+    <div class="feature-pill-label">pNN50</div>
+    <div class="feature-pill-value" id="feat_pnn50">—</div>
+    <div class="feature-pill-delta" id="feat_pnn50_delta"></div>
+  </div>
+  <div class="feature-pill">
+    <div class="feature-pill-label">LF/HF</div>
+    <div class="feature-pill-value" id="feat_lfhf">—</div>
+    <div class="feature-pill-delta" id="feat_lfhf_delta"></div>
+  </div>
+  <div class="feature-pill">
+    <div class="feature-pill-label">SCL Mean</div>
+    <div class="feature-pill-value" id="feat_scl">—</div>
+    <div class="feature-pill-delta" id="feat_scl_delta"></div>
+  </div>
+  <div class="feature-pill">
+    <div class="feature-pill-label">SCR Count</div>
+    <div class="feature-pill-value" id="feat_scr">—</div>
+    <div class="feature-pill-delta" id="feat_scr_delta"></div>
+  </div>
+</div>
+
+<!-- History chart -->
 <div class="card" style="margin-bottom:16px;">
   <div class="card-label">Session History — Stress Confidence</div>
   <div class="chart-wrap" style="margin-top:10px;">
@@ -402,7 +290,7 @@
   </div>
 </div>
 
-<!-- Row 4: Log viewer -->
+<!-- Log viewer -->
 <div class="card">
   <div class="card-label">Pipeline Log</div>
   <div class="log-viewer" id="logViewer">
@@ -416,23 +304,22 @@
   <span>Auto-refresh in <span id="nextRefresh">10</span>s</span>
 </div>
 
-<!-- Toast -->
 <div class="toast" id="toast"></div>
 
 <script>
-  // ── Chart ─────────────────────────────────────────────────────────────────
+  // ── History chart ──────────────────────────────────────────────────────────
   const ctx = document.getElementById('historyChart').getContext('2d');
   const chart = new Chart(ctx, {
     type: 'line',
     data: {
       labels  : [],
       datasets: [{
-        label          : 'Stress Confidence',
-        data           : [],
-        borderColor    : '#2471a3',
-        backgroundColor: '#2471a322',
-        borderWidth    : 2,
-        pointRadius    : 5,
+        label               : 'Stress Confidence',
+        data                : [],
+        borderColor         : '#2471a3',
+        backgroundColor     : '#2471a322',
+        borderWidth         : 2,
+        pointRadius         : 5,
         pointBackgroundColor: [],
         fill   : true,
         tension: 0.3,
@@ -442,77 +329,102 @@
       responsive         : true,
       maintainAspectRatio: false,
       plugins: { legend: { display: false } },
-      scales : {
-        y: {
-          min  : 0, max: 1,
-          ticks: { color: '#999', stepSize: 0.25 },
-          grid : { color: '#f0f0f0' },
-        },
-        x: {
-          ticks: { color: '#999', maxTicksLimit: 10 },
-          grid : { color: '#f0f0f0' },
-        }
+      scales: {
+        y: { min: 0, max: 1, ticks: { color: '#999', stepSize: 0.25 }, grid: { color: '#f0f0f0' } },
+        x: { ticks: { color: '#999', maxTicksLimit: 10 }, grid: { color: '#f0f0f0' } },
       }
     }
   });
 
-  // ── Toast ─────────────────────────────────────────────────────────────────
-  function showToast(msg, duration=3000) {
+  // ── Toast ──────────────────────────────────────────────────────────────────
+  function showToast(msg, duration = 3000) {
     const t = document.getElementById('toast');
     t.textContent = msg;
     t.classList.add('show');
     setTimeout(() => t.classList.remove('show'), duration);
   }
 
-  // ── EmotiBit status ───────────────────────────────────────────────────────
-  async function checkStatus() {
+  // ── Restart ────────────────────────────────────────────────────────────────
+  function restartSystem() {
+    showToast('Reloading dashboard...');
+    setTimeout(() => location.reload(), 800);
+  }
+
+  // ── Feature pills ──────────────────────────────────────────────────────────
+  // raw_features comes from server as a flat dict:
+  // { hr_mean: {value, verdict, delta_pct}, rmssd: {...}, ... }
+  // OR just flat values depending on context_builder output.
+  // We handle both shapes safely.
+
+  function _pillVal(feat, unit) {
+    if (feat === null || feat === undefined) return { text: 'n/a', delta: '', verdict: '' };
+    // Shape A: { value, verdict, delta_pct } (from context_builder)
+    if (typeof feat === 'object' && feat.value !== undefined) {
+      const v = feat.value;
+      const formatted = Number.isInteger(v) ? v : parseFloat(v).toFixed(2);
+      const delta = feat.delta_pct !== undefined ? `Δ ${feat.delta_pct > 0 ? '+' : ''}${parseFloat(feat.delta_pct).toFixed(1)}%` : '';
+      return { text: formatted + unit, delta, verdict: feat.verdict || '' };
+    }
+    // Shape B: raw number
+    const formatted = Number.isInteger(feat) ? feat : parseFloat(feat).toFixed(2);
+    return { text: formatted + unit, delta: '', verdict: '' };
+  }
+
+  function updateFeaturePills(rawFeatures) {
+    if (!rawFeatures) return;
+
+    const fields = [
+      { id: 'feat_hr',    key: 'hr_mean',      unit: ' bpm' },
+      { id: 'feat_rmssd', key: 'rmssd',         unit: ' ms'  },
+      { id: 'feat_pnn50', key: 'pnn50',         unit: '%'    },
+      { id: 'feat_lfhf',  key: 'lf_hf_ratio',  unit: ''     },
+      { id: 'feat_scl',   key: 'scl_mean',      unit: ' µS'  },
+      { id: 'feat_scr',   key: 'scr_count',     unit: ''     },
+    ];
+
+    fields.forEach(({ id, key, unit }) => {
+      const el      = document.getElementById(id);
+      const deltaEl = document.getElementById(id + '_delta');
+      if (!el) return;
+
+      const feat = rawFeatures[key];
+      const { text, delta, verdict } = _pillVal(feat, unit);
+
+      el.textContent = text;
+      if (deltaEl) deltaEl.textContent = delta;
+
+      // colour by verdict
+      el.className = 'feature-pill-value';
+      if (verdict === 'stress' || verdict === 'STRESS') el.classList.add('stress');
+      else if (verdict === 'calm'   || verdict === 'CALM')   el.classList.add('calm');
+
+      // flash blue briefly on update
+      el.classList.add('updated');
+      setTimeout(() => el.classList.remove('updated'), 1500);
+    });
+  }
+
+  // ── Update UI ──────────────────────────────────────────────────────────────
+  function updateUI(data) {
+    const isStress = data.result === 'STRESS';
+
+    // EmotiBit banner
     const banner = document.getElementById('statusBanner');
     const dot    = document.getElementById('statusDot');
     const text   = document.getElementById('statusText');
-
-    banner.className = 'status-banner checking';
-    dot.className    = 'status-dot blue';
-    text.textContent = 'Checking EmotiBit...';
-
-    try {
-      const res  = await fetch('/status');
-      const data = await res.json();
-
-      if (data.connected) {
-        banner.className = 'status-banner connected';
-        dot.className    = 'status-dot green';
-        text.textContent = '● EmotiBit Connected';
-      } else {
-        banner.className = 'status-banner disconnected';
-        dot.className    = 'status-dot orange';
-        text.textContent = '⚠ Working on Old Data';
-      }
-    } catch(e) {
+    if (data.emotibit_live) {
+      banner.className = 'status-banner connected';
+      dot.className    = 'status-dot green';
+      text.textContent = '● EmotiBit Connected';
+    } else {
       banner.className = 'status-banner disconnected';
       dot.className    = 'status-dot orange';
-      text.textContent = '⚠ Working on Old Data';
+      text.textContent = '⚠ EmotiBit Disconnected';
     }
-  }
-
-  // ── Restart ───────────────────────────────────────────────────────────────
-  async function restartSystem() {
-    showToast('Restarting — checking for EmotiBit...');
-    try {
-      await fetch('/restart', { method: 'POST' });
-      await checkStatus();
-    } catch(e) {
-      showToast('Restart failed: ' + e.message);
-    }
-  }
-
-  // ── Update UI ─────────────────────────────────────────────────────────────
-  function updateUI(data) {
-    const isStress = data.result === 'STRESS';
 
     // Result card
     document.getElementById('resultPlaceholder').style.display = 'none';
     document.getElementById('resultContent').style.display     = 'block';
-
     const badge       = document.getElementById('resultBadge');
     badge.textContent = data.result;
     badge.className   = 'result-badge ' + data.result;
@@ -521,24 +433,19 @@
     const bar     = document.getElementById('confBar');
     bar.style.width      = confPct + '%';
     bar.style.background = isStress ? '#e74c3c' : '#2ecc71';
-
-    document.getElementById('confVal').textContent    = confPct + '%';
-    document.getElementById('latencyBadge').textContent =
-      '⏱ ' + data.latency_ms + ' ms pipeline latency';
+    document.getElementById('confVal').textContent      = confPct + '%';
+    document.getElementById('latencyBadge').textContent = '⏱ ' + data.latency_ms + ' ms pipeline latency';
     document.getElementById('sessionLabel').textContent =
-      'Session: ' + data.session_label + '  ·  ' +
-      new Date(data.timestamp).toLocaleTimeString();
-
-    const card    = document.getElementById('resultCard');
-    card.className = 'card ' + (isStress ? 'stress-card' : 'calm-card');
+      'Session: ' + data.session_label + '  ·  ' + new Date(data.timestamp).toLocaleTimeString();
+    document.getElementById('resultCard').className = 'card ' + (isStress ? 'stress-card' : 'calm-card');
 
     // Advice
     document.getElementById('advicePlaceholder').style.display = 'none';
     document.getElementById('adviceContent').style.display     = 'block';
-    document.getElementById('adviceText').textContent          = data.advice;
-    document.getElementById('watchText').textContent           = '👁 ' + data.watch_for;
+    document.getElementById('adviceText').textContent = data.advice;
+    document.getElementById('watchText').textContent  = '👁 ' + data.watch_for;
 
-    // Quality
+    // Signal quality
     const qColor = data.signal_quality === 'good'       ? 'good'
                  : data.signal_quality === 'acceptable' ? 'warn' : 'bad';
     document.getElementById('qualityContent').innerHTML = `
@@ -549,17 +456,13 @@
       <div class="metric">
         <span class="metric-label">Latency</span>
         <span class="metric-value">${data.latency_ms} ms</span>
-      </div>
-    `;
+      </div>`;
 
-    // Judge
-    document.getElementById('judgeScore').textContent  =
-      data.judge_score.toFixed(1) + ' / 10';
-    document.getElementById('judgeRetries').textContent =
-      data.retries > 0 ? data.retries + ' retr' + (data.retries > 1 ? 'ies' : 'y')
-                       : 'First attempt';
-    document.getElementById('sourcesText').textContent  =
-      'Sources: ' + data.sources.join(', ');
+    // Judge score
+    document.getElementById('judgeScore').textContent   = data.judge_score.toFixed(1) + ' / 10';
+    document.getElementById('judgeRetries').textContent = data.retries > 0
+      ? data.retries + ' retr' + (data.retries > 1 ? 'ies' : 'y') : 'First attempt';
+    document.getElementById('sourcesText').textContent  = 'Sources: ' + data.sources.join(', ');
 
     // Warnings
     const warnEl = document.getElementById('warningsContent');
@@ -567,25 +470,27 @@
       warnEl.innerHTML = '<ul class="warnings-list">' +
         data.warnings.map(w => `<li>${w}</li>`).join('') + '</ul>';
     } else {
-      warnEl.innerHTML =
-        '<div style="font-size:12px;color:#1e8449;padding-top:8px;">✓ No warnings</div>';
+      warnEl.innerHTML = '<div style="font-size:12px;color:#1e8449;padding-top:8px;">✓ No warnings</div>';
     }
 
-    document.getElementById('lastUpdate').textContent =
-      'Last update: ' + new Date().toLocaleTimeString();
+    // Footer
+    document.getElementById('lastUpdate').textContent = 'Last update: ' + new Date().toLocaleTimeString();
+
+    // Feature pills — safe call, won't crash if missing
+    if (data.raw_features && Object.keys(data.raw_features).length > 0) {
+      updateFeaturePills(data.raw_features);
+    }
   }
 
   function updateChart(history) {
     const ds = chart.data.datasets[0];
     chart.data.labels       = history.map((h, i) => `#${i+1} ${h.result}`);
     ds.data                 = history.map(h => h.confidence);
-    ds.pointBackgroundColor = history.map(h =>
-      h.result === 'STRESS' ? '#e74c3c' : '#2ecc71'
-    );
+    ds.pointBackgroundColor = history.map(h => h.result === 'STRESS' ? '#e74c3c' : '#2ecc71');
     chart.update();
   }
 
-  // ── Logs ──────────────────────────────────────────────────────────────────
+  // ── Logs ───────────────────────────────────────────────────────────────────
   async function fetchLogs() {
     try {
       const res  = await fetch('/logs?lines=30');
@@ -601,13 +506,14 @@
     } catch(e) { /* silently ignore */ }
   }
 
-  // ── Fetch history ─────────────────────────────────────────────────────────
+  // ── Fetch history ──────────────────────────────────────────────────────────
   async function fetchHistory() {
     try {
       const res  = await fetch('/history');
       const data = await res.json();
       if (data.length > 0) {
-        updateUI(data[data.length - 1]);
+        const last = data[data.length - 1];
+        updateUI(last);
         updateChart(data);
       }
     } catch(e) {
@@ -615,7 +521,7 @@
     }
   }
 
-  // ── Delete history ────────────────────────────────────────────────────────
+  // ── Delete history ─────────────────────────────────────────────────────────
   async function deleteHistory() {
     if (!confirm('Delete all session history?')) return;
     await fetch('/history', { method: 'DELETE' });
@@ -623,7 +529,7 @@
     location.reload();
   }
 
-  // ── Countdown + auto-refresh ──────────────────────────────────────────────
+  // ── Auto-refresh countdown ─────────────────────────────────────────────────
   let countdown = 10;
   setInterval(() => {
     countdown--;
@@ -635,11 +541,7 @@
     }
   }, 1000);
 
-  // Status check every 30s
-  setInterval(checkStatus, 30000);
-
-  // Initial load
-  checkStatus();
+  // ── Initial load ───────────────────────────────────────────────────────────
   fetchHistory();
   fetchLogs();
 </script>

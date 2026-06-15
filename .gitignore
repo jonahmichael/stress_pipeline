@@ -6,3 +6,9 @@ __pycache__
 
 # Ignore the .env file if it contains sensitive information
 .env
+
+# Runtime outputs
+agent/context_window_*.json
+logs/
+models/baseline_stats.json
+D:/Emotibit-Data/

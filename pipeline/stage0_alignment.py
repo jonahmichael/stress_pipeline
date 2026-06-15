@@ -48,7 +48,7 @@ def run_stage0():
         print('  ⚠ WARNING: Overlap between sensors is less than 10 seconds!')
 
     # ── Shared 25 Hz grid ─────────────────────────────────────────
-    FS_COMMON = 25
+    FS_COMMON = 15   # down from 25
     time = np.arange(t_start, t_end, 1.0 / FS_COMMON)
     n    = len(time)
 

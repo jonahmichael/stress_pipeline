@@ -172,4 +172,6 @@ def run_stage1(stage0_out):
 
 if __name__ == '__main__':
     s0 = run_stage0()
+    push_signal_to_dashboard(s0)   # ← add this line
+
     s1 = run_stage1(s0)

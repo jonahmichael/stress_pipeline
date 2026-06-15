@@ -8,7 +8,10 @@ import json
 import time
 import logging
 import datetime
-import subprocess
+
+import asyncio
+from fastapi.responses import StreamingResponse
+from collections import deque
 
 sys.path.append(os.path.dirname(os.path.dirname(__file__)))
 
@@ -25,27 +28,34 @@ import uvicorn
 from agent.stress_agent import run_agent
 
 # ── Paths ─────────────────────────────────────────────────────────────────────
-BASE_DIR    = os.path.dirname(os.path.dirname(__file__))
-STATIC_DIR  = os.path.join(os.path.dirname(__file__), 'static')
-LOGS_DIR    = os.path.join(BASE_DIR, 'logs')
+BASE_DIR     = os.path.dirname(os.path.dirname(__file__))
+STATIC_DIR   = os.path.join(os.path.dirname(__file__), 'static')
+LOGS_DIR     = os.path.join(BASE_DIR, 'logs')
 HISTORY_FILE = os.path.join(LOGS_DIR, 'session_history.json')
-LOG_FILE    = os.path.join(LOGS_DIR,
+LOG_FILE     = os.path.join(LOGS_DIR,
     f'pipeline_{datetime.datetime.now().strftime("%Y%m%d")}.log')
 
 os.makedirs(STATIC_DIR, exist_ok=True)
 os.makedirs(LOGS_DIR,   exist_ok=True)
 
-# ── File logger ───────────────────────────────────────────────────────────────
+# ── Logger ────────────────────────────────────────────────────────────────────
 logging.basicConfig(
-    level   = logging.INFO,
-    format  = '%(asctime)s  %(levelname)s  %(message)s',
-    handlers= [
+    level    = logging.INFO,
+    format   = '%(asctime)s  %(levelname)s  %(message)s',
+    handlers = [
         logging.FileHandler(LOG_FILE, encoding='utf-8'),
         logging.StreamHandler(sys.stdout),
     ]
 )
 logger = logging.getLogger('stress_pipeline')
 
+
+# ── Live signal buffer ────────────────────────────────────────────────────────
+# Holds the last 30 seconds of signal data pushed from run_live.py
+# deque with maxlen so it auto-drops old data
+_signal_buffer = deque(maxlen=30)   # 30 entries × 1 per second = 30s window
+_signal_lock   = asyncio.Lock()
+_sse_clients   = set()              # active SSE connections
 # ── App ───────────────────────────────────────────────────────────────────────
 app = FastAPI(
     title       = 'EmotiBit Stress Detection API',
@@ -53,13 +63,6 @@ app = FastAPI(
     version     = '1.0.0',
 )
 app.mount('/static', StaticFiles(directory=STATIC_DIR), name='static')
-
-# ── EmotiBit connection state ─────────────────────────────────────────────────
-emotibit_state = {
-    'connected'   : False,
-    'last_checked': None,
-    'last_error'  : None,
-}
 
 
 # ── History helpers ───────────────────────────────────────────────────────────
@@ -82,8 +85,9 @@ def save_history(history):
 # ── Request / Response models ─────────────────────────────────────────────────
 
 class AnalyseRequest(BaseModel):
-    context      : dict
-    session_label: Optional[str] = 'live'
+    context        : dict
+    session_label  : Optional[str] = 'live'
+    emotibit_live  : Optional[bool] = False   # set by run_live.py
 
 
 class AnalyseResponse(BaseModel):
@@ -99,6 +103,8 @@ class AnalyseResponse(BaseModel):
     retries        : int
     latency_ms     : float
     timestamp      : str
+    emotibit_live  : bool
+    raw_features   : dict
 
 
 # ── Routes ────────────────────────────────────────────────────────────────────
@@ -112,74 +118,21 @@ async def dashboard():
         return HTMLResponse(f.read())
 
 
-@app.get('/status')
-async def emotibit_status():
-    """
-    Actively checks if EmotiBit is reachable via BrainFlow.
-    Tries to prepare a session — succeeds if device is on WiFi.
-    Times out after 3 seconds to avoid blocking the UI.
-    """
-    global emotibit_state
-    now = datetime.datetime.now().isoformat()
-
-    try:
-        from brainflow.board_shim import (
-            BoardShim, BrainFlowInputParams,
-            BoardIds, BrainFlowError
-        )
-        BoardShim.disable_board_logger()
-        params   = BrainFlowInputParams()
-        board_id = BoardIds.EMOTIBIT_BOARD.value
-        board    = BoardShim(board_id, params)
-
-        board.prepare_session()
-        board.release_session()
-
-        emotibit_state = {
-            'connected'   : True,
-            'last_checked': now,
-            'last_error'  : None,
-        }
-        logger.info('EmotiBit status check: CONNECTED')
-
-    except Exception as e:
-        emotibit_state = {
-            'connected'   : False,
-            'last_checked': now,
-            'last_error'  : str(e),
-        }
-        logger.info(f'EmotiBit status check: NOT CONNECTED ({e})')
-
-    return JSONResponse(content=emotibit_state)
-
-
-@app.post('/restart')
-async def restart():
-    """
-    Clears EmotiBit connection state so the next status check
-    will attempt a fresh connection. Does NOT clear history.
-    """
-    global emotibit_state
-    emotibit_state = {
-        'connected'   : False,
-        'last_checked': None,
-        'last_error'  : None,
-    }
-    logger.info('Restart requested — EmotiBit state reset')
-    return JSONResponse(content={
-        'status' : 'restarted',
-        'message': 'EmotiBit state reset. Status will re-check on next poll.'
-    })
-
-
 @app.post('/analyse', response_model=AnalyseResponse)
 async def analyse(request: AnalyseRequest):
     """
-    Main endpoint — takes context JSON, runs LangGraph agent,
-    returns stress result + LLM advice + latency.
+    Main endpoint — takes context JSON from run_live.py,
+    runs LangGraph agent, returns stress result + LLM advice.
+
+    emotibit_live is set by run_live.py:
+        True  → fresh data captured from device this session
+        False → pipeline ran on stale/saved CSV data
     """
     t_start = time.time()
-    logger.info(f'Analyse request — session: {request.session_label}')
+    logger.info(
+        f'Analyse request — session: {request.session_label}  '
+        f'emotibit_live: {request.emotibit_live}'
+    )
 
     try:
         result = run_agent(
@@ -196,30 +149,34 @@ async def analyse(request: AnalyseRequest):
 
         response_data = {
             'session_label' : result.get('session_label', 'unknown'),
-            'result'        : result.get('result', 'unknown'),
-            'confidence'    : float(result.get('confidence', 0)),
-            'advice'        : result.get('advice', ''),
-            'watch_for'     : result.get('watch_for', ''),
-            'judge_score'   : float(result.get('judge_score', 0)),
-            'sources'       : result.get('sources', []),
+            'result'        : result.get('result',         'unknown'),
+            'confidence'    : float(result.get('confidence',    0)),
+            'advice'        : result.get('advice',         ''),
+            'watch_for'     : result.get('watch_for',      ''),
+            'judge_score'   : float(result.get('judge_score',   0)),
+            'sources'       : result.get('sources',        []),
             'signal_quality': result.get('signal_quality', 'unknown'),
-            'warnings'      : result.get('warnings', []),
-            'retries'       : int(result.get('retries', 0)),
+            'warnings'      : result.get('warnings',       []),
+            'retries'       : int(result.get('retries',    0)),
             'latency_ms'    : latency_ms,
             'timestamp'     : timestamp,
+            'emotibit_live' : request.emotibit_live,   # pass through from caller,
+            'raw_features'  : request.context.get('raw_features', {})
         }
 
         logger.info(
             f'Result: {response_data["result"]}  '
             f'conf={response_data["confidence"]:.2f}  '
-            f'latency={latency_ms}ms'
+            f'latency={latency_ms}ms  '
+            f'emotibit_live={response_data["emotibit_live"]}'
         )
 
-        # Persist to history file
+        # Persist to history
         history = load_history()
         history.append(response_data)
         if len(history) > 50:
             history = history[-50:]
+        print(f'  [DEBUG] raw_features keys: {list(response_data.get("raw_features", {}).keys())}')
         save_history(history)
 
         return AnalyseResponse(**response_data)
@@ -239,13 +196,13 @@ async def get_history():
 async def delete_history():
     """Delete all session history."""
     save_history([])
-    logger.info('History cleared by user')
+    logger.info('History cleared')
     return JSONResponse(content={'status': 'cleared'})
 
 
 @app.get('/logs')
 async def get_logs(lines: int = 20):
-    """Return last N lines of today's pipeline log file."""
+    """Return last N lines of today's pipeline log."""
     if not os.path.exists(LOG_FILE):
         return JSONResponse(content={'lines': []})
     with open(LOG_FILE, encoding='utf-8') as f:
@@ -257,12 +214,83 @@ async def get_logs(lines: int = 20):
 @app.get('/health')
 async def health():
     history = load_history()
+    last    = history[-1] if history else {}
     return {
-        'status'            : 'ok',
-        'sessions_on_disk'  : len(history),
-        'emotibit_connected': emotibit_state['connected'],
-        'log_file'          : LOG_FILE,
+        'status'          : 'ok',
+        'sessions_on_disk': len(history),
+        'emotibit_live'   : last.get('emotibit_live', False),
+        'log_file'        : LOG_FILE,
     }
+    
+@app.post('/signal')
+async def receive_signal(data: dict):
+    """
+    Called by run_live.py every second during capture.
+    Stores chunk and broadcasts to all SSE clients.
+    """
+    chunk = {
+        'ppg_green'  : data.get('ppg_green',   []),
+        'eda'        : data.get('eda',          []),
+        'temp'       : data.get('temp',         []),
+        'elapsed_sec': data.get('elapsed_sec',  0),
+        'ts'         : datetime.datetime.now().isoformat(),
+    }
+
+    async with _signal_lock:
+        _signal_buffer.append(chunk)
+
+    # Broadcast to all connected SSE clients
+    msg = f'data: {json.dumps(chunk)}\n\n'
+    dead = set()
+    for q in list(_sse_clients):
+        try:
+            await q.put(msg)
+        except Exception:
+            dead.add(q)
+    _sse_clients.difference_update(dead)
+
+    return JSONResponse(content={'status': 'ok'})
+
+
+@app.get('/stream')
+async def stream_signals():
+    """
+    SSE endpoint — browser connects once, receives signal chunks as they arrive.
+    Each event is a JSON object with ppg_green, eda, temp arrays.
+    """
+    queue = asyncio.Queue()
+    _sse_clients.add(queue)
+
+    # Send buffered history immediately on connect
+    # so the chart fills in rather than starting empty
+    async with _signal_lock:
+        history = list(_signal_buffer)
+
+    async def event_generator():
+        # Send history first
+        for chunk in history:
+            yield f'data: {json.dumps(chunk)}\n\n'
+
+        # Then stream live
+        try:
+            while True:
+                try:
+                    msg = await asyncio.wait_for(queue.get(), timeout=30)
+                    yield msg
+                except asyncio.TimeoutError:
+                    yield ': keepalive\n\n'   # prevent browser timeout
+        finally:
+            _sse_clients.discard(queue)
+
+    return StreamingResponse(
+        event_generator(),
+        media_type='text/event-stream',
+        headers={
+            'Cache-Control'              : 'no-cache',
+            'X-Accel-Buffering'          : 'no',
+            'Access-Control-Allow-Origin': '*',
+        }
+    )
 
 
 if __name__ == '__main__':
