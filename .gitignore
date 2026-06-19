@@ -11,4 +11,5 @@ __pycache__
 agent/context_window_*.json
 logs/
 models/baseline_stats.json
-D:/Emotibit-Data/
+D:/Emotibit-Data/master_features.csv
+emotibit_data/
