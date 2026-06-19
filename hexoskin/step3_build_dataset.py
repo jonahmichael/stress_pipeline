@@ -18,49 +18,50 @@ def get_all_users(data_root: str) -> list:
     return [d for d in os.listdir(data_root)
             if os.path.isdir(os.path.join(data_root, d))]
 
+from multiprocessing import Pool, cpu_count
+
+def process_single_user(args):
+    user_id, data_root = args
+    user_dir  = os.path.join(data_root, user_id)
+    user_rows = []
+
+    for trip in range(1, 6):
+        try:
+            df = extract_trip_features(user_dir, trip, user_id)
+            user_rows.append(df)
+        except Exception as e:
+            print(f"  ✗ {user_id} trip {trip} — {e}")
+
+    if user_rows:
+        user_df = pd.concat(user_rows, ignore_index=True)
+        print(f"  ✓ {user_id} — {len(user_df)} windows")
+        return user_df
+    else:
+        print(f"  ✗ {user_id} — all trips failed")
+        return None
+
+
 def process_all_users(data_root: str, output_path: str):
     users = sorted(get_all_users(data_root))
     print(f"Found {len(users)} users: {users}\n")
+    print(f"Using {cpu_count()} CPU cores\n")
 
-    all_data   = []
-    failed     = []
+    args = [(user_id, data_root) for user_id in users]
 
-    for user_id in users:
-        user_dir = os.path.join(data_root, user_id)
-        user_rows = []
-        user_ok   = True
+    with Pool(processes=cpu_count()) as pool:
+        results = pool.map(process_single_user, args)
 
-        for trip in range(1, 6):
-            try:
-                df = extract_trip_features(user_dir, trip, user_id)
-                user_rows.append(df)
-            except Exception as e:
-                print(f"  ✗ {user_id} trip {trip} — {e}")
-                user_ok = False
-
-        if user_rows:
-            user_df = pd.concat(user_rows, ignore_index=True)
-            all_data.append(user_df)
-            status = "✓" if user_ok else "partial"
-            print(f"  {status} {user_id} — {len(user_df)} windows")
-        else:
-            failed.append(user_id)
-            print(f"  ✗ {user_id} — all trips failed, skipping")
-
-    master = pd.concat(all_data, ignore_index=True)
+    all_data = [r for r in results if r is not None]
+    master   = pd.concat(all_data, ignore_index=True)
     master.to_csv(output_path, index=False)
 
     print(f"\n{'='*55}")
     print(f"Master dataset saved → {output_path}")
     print(f"Total windows  : {len(master)}")
     print(f"Total users    : {master['user_id'].nunique()}")
-    print(f"Features       : {len(master.columns) - 3}")  # minus user_id, trip, label
     print(f"NaN values     : {master.isnull().sum().sum()}")
-    print(f"Failed users   : {failed if failed else 'none'}")
     print(f"\nLabel distribution:")
     print(master['label'].value_counts().sort_index().to_string())
-    print(f"\nWindows per user (sample):")
-    print(master.groupby('user_id')['window_idx'].count().to_string())
-
+    
 if __name__ == '__main__':
     process_all_users(DATA_ROOT, OUTPUT_PATH)

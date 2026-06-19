@@ -3,6 +3,7 @@ import numpy as np
 import neurokit2 as nk
 import os
 import warnings
+from scipy.signal import butter, filtfilt
 warnings.filterwarnings('ignore')
 # ── Constants ──────────────────────────────────────────────────────────────────
 ECG_FS      = 256   # Hz
@@ -33,9 +34,25 @@ def load_trip(user_dir: str, trip_num: int) -> dict:
     return {'ecg': ecg, 'abd': abd, 'tho': tho, 'acc': acc}
 
 # ── ECG Feature Extraction ─────────────────────────────────────────────────────
+def remove_baseline_wander(ecg_signal: np.ndarray, fs: int = ECG_FS) -> np.ndarray:
+    """
+    High-pass Butterworth filter at 0.5 Hz cutoff.
+    Removes low-frequency drift caused by breathing and body movement
+    from ECG signal before R-peak detection and HRV extraction.
+    Citation: Siam et al. (2023), Neural Computing and Applications —
+    baseline wander removal by suppressing frequency components below 0.5 Hz.
+    """
+    nyq    = fs / 2.0
+    cutoff = 0.5
+    b, a   = butter(N=4, Wn=cutoff / nyq, btype='high')
+    return filtfilt(b, a, ecg_signal)
+
+
 def extract_ecg_features(window: np.ndarray, fs: int = ECG_FS) -> dict:
     try:
+        window = remove_baseline_wander(window, fs)   # ← added
         signals, info = nk.ecg_process(window, sampling_rate=fs)
+        
         hrv = nk.hrv_time(signals, sampling_rate=fs, show=False)
 
         return {
@@ -90,6 +107,7 @@ def extract_acc_features(acc_window: pd.DataFrame) -> dict:
     }
 
 # ── Windowed Feature Extraction for One Trip ───────────────────────────────────
+
 def extract_trip_features(user_dir: str, trip_num: int, user_id: str) -> pd.DataFrame:
     data = load_trip(user_dir, trip_num)
 
@@ -98,18 +116,33 @@ def extract_trip_features(user_dir: str, trip_num: int, user_id: str) -> pd.Data
     tho_sig  = data['tho']['rsp_tho'].values.astype(float)
     acc_df   = data['acc'][['acc_x','acc_y','acc_z']]
 
-    # Number of windows (governed by shortest signal after stride alignment)
-    n_ecg_wins  = (len(ecg_sig)  - ECG_WIN)  // ECG_STRIDE  + 1
-    n_resp_wins = (len(abd_sig)  - RESP_WIN) // RESP_STRIDE + 1
-    n_acc_wins  = (len(acc_df)   - ACC_WIN)  // ACC_STRIDE  + 1
+    # ── Variable stride per trip (Tzevelekakis et al., 2021) ──────────────────
+    # Calm trip (trip_1) uses smaller stride to generate more windows
+    # from the minority class, addressing class imbalance without
+    # synthetic data generation.
+    # Citation: Tzevelekakis et al. (2021), Sensors, Section 3.2
+    # "To generate more data for the training sets, we tested a data
+    #  augmentation method following a sliding window approach."
+    if trip_num == 1:
+        stride_sec  = 5    # smaller stride → more calm windows
+    else:
+        stride_sec  = 15   # standard stride for stress trips
+
+    ecg_stride  = stride_sec * ECG_FS
+    resp_stride = stride_sec * RESP_FS
+    acc_stride  = stride_sec * ACC_FS
+
+    n_ecg_wins  = (len(ecg_sig)  - ECG_WIN)  // ecg_stride  + 1
+    n_resp_wins = (len(abd_sig)  - RESP_WIN) // resp_stride + 1
+    n_acc_wins  = (len(acc_df)   - ACC_WIN)  // acc_stride  + 1
     n_windows   = min(n_ecg_wins, n_resp_wins, n_acc_wins)
 
     rows = []
     for i in range(n_windows):
-        ecg_w  = ecg_sig [i*ECG_STRIDE  : i*ECG_STRIDE  + ECG_WIN]
-        abd_w  = abd_sig [i*RESP_STRIDE : i*RESP_STRIDE + RESP_WIN]
-        tho_w  = tho_sig [i*RESP_STRIDE : i*RESP_STRIDE + RESP_WIN]
-        acc_w  = acc_df.iloc[i*ACC_STRIDE : i*ACC_STRIDE + ACC_WIN]
+        ecg_w = ecg_sig [i*ecg_stride  : i*ecg_stride  + ECG_WIN]
+        abd_w = abd_sig [i*resp_stride : i*resp_stride + RESP_WIN]
+        tho_w = tho_sig [i*resp_stride : i*resp_stride + RESP_WIN]
+        acc_w = acc_df.iloc[i*acc_stride : i*acc_stride + ACC_WIN]
 
         feats = {}
         feats.update(extract_ecg_features(ecg_w))
@@ -117,14 +150,12 @@ def extract_trip_features(user_dir: str, trip_num: int, user_id: str) -> pd.Data
         feats.update(extract_acc_features(acc_w))
         feats['window_idx'] = i
         feats['trip']       = trip_num
-        feats['label']      = trip_num - 1   # 0=calm, 1=mild, 2=mod, 3=high, 4=heavy
+        feats['label']      = trip_num - 1
         feats['user_id']    = user_id
 
         rows.append(feats)
 
     return pd.DataFrame(rows)
-
-
 # ── Main ───────────────────────────────────────────────────────────────────────
 if __name__ == '__main__':
     user_dir = r'D:\HEXOSKIN-DATA\user_12'
