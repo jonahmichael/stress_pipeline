@@ -10,20 +10,11 @@ sys.path.append(os.path.dirname(os.path.dirname(__file__)))
 from brainflow.board_shim import (BoardShim, BrainFlowInputParams,
                                    BoardIds, BrainFlowPresets, BrainFlowError)
 
-DEFAULT_HEADERS = [
-    'Unknown_1', 'Accel_X', 'Accel_Y', 'Accel_Z',
-    'Gyro_X', 'Gyro_Y', 'Gyro_Z',
-    'Mag_X', 'Mag_Y', 'Mag_Z',
-    'Timestamp', 'Unknown_2'
-]
-AUX_HEADERS = [
-    'Unknown_1', 'PPG_IR', 'PPG_Red', 'PPG_Green',
-    'Timestamp', 'Unknown_2'
-]
-ANC_HEADERS = [
-    'Unknown_1', 'EDA', 'Temp_1', 'Temp_2',
-    'Timestamp', 'Unknown_2'
-]
+AUX_HEADERS = ['Unknown_1', 'PPG_IR', 'PPG_Red', 'PPG_Green', 'Timestamp', 'Unknown_2']
+
+ANC_HEADERS = ['Unknown_1', 'EDA', 'Temp_1', 'Temp_2', 'Timestamp', 'Unknown_2']
+
+DEFAULT_HEADERS = ['Unknown_1', 'Accel_X', 'Accel_Y', 'Accel_Z', 'Gyro_X', 'Gyro_Y', 'Gyro_Z', 'Mag_X', 'Mag_Y', 'Mag_Z', 'Timestamp', 'Unknown_2']
 
 # ── Signal push callback ──────────────────────────────────────────────────────
 # Set this from run_live.py to receive per-second signal chunks.

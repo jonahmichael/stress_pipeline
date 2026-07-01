@@ -12,3 +12,7 @@ agent/context_window_*.json
 logs/
 models/baseline_stats.json
 D:/Emotibit-Data/
+__pycache__/
+*.pyc
+models/baseline_stats.json
+data/

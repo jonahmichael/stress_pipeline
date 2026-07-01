@@ -63,13 +63,17 @@ def svd_motion_removal(ir, red, green, motion_mask, window_times, fs):
 
     return green_out
 
-
 def detect_peaks_heartpy(ppg, fs):
     import heartpy as hp
     try:
-        wd, m = hp.process(ppg, sample_rate=fs, bpmmin=40, bpmmax=200)
+        wd, m = hp.process(ppg, sample_rate=fs, bpmmin=40, bpmmax=200,
+                            clean_rr=True, clean_rr_method='quotient-filter')
         peaks = np.array(wd['peaklist'], dtype=int)
-        print(f'\n  [PEAKS] HeartPy detected       : {len(peaks)} peaks')
+        # HeartPy marks rejected peaks in wd['removed_beats'] when clean_rr=True —
+        # respect that instead of re-filtering downstream
+        if 'binary_peaklist' in wd:
+            peaks = peaks[np.array(wd['binary_peaklist'], dtype=bool)]
+        print(f'\n  [PEAKS] HeartPy detected       : {len(peaks)} peaks (post-correction)')
         return peaks, wd, m
     except Exception as e:
         print(f'\n  [PEAKS] HeartPy failed ({e}) — falling back to scipy')
@@ -81,6 +85,31 @@ def detect_peaks_heartpy(ppg, fs):
         print(f'          Scipy fallback peaks    : {len(peaks)}')
         return peaks, None, None
 
+# ── Step 3: Peak detection at 25 Hz ──────────────────────────
+    peaks, wd, m = detect_peaks_heartpy(grn_norm, fs)
+
+    # ── NEW: Drop peaks falling inside poor-SNR windows ──────────
+    # stage1_out['ppg_snr'] is computed at fs_orig (15 Hz) in 5s windows.
+    # peaks are indices into the 25 Hz upsampled signal, so convert
+    # each peak's time back to a window index using fs_orig's window size.
+    ppg_snr = stage1_out.get('ppg_snr')
+    if ppg_snr is not None and len(ppg_snr) > 0:
+        window_sec = 5.0
+        n_before = len(peaks)
+
+        peak_times_sec = peaks / fs   # peaks are at 25Hz
+        window_idx = np.clip(
+            (peak_times_sec // window_sec).astype(int),
+            0, len(ppg_snr) - 1
+        )
+        good_window = ppg_snr[window_idx] > PPG_SNR_THRESHOLD
+        peaks = peaks[good_window]
+
+        print(f'\n  [SNR-GATE] Peaks before: {n_before}  '
+              f'after dropping poor-SNR-window peaks: {len(peaks)}  '
+              f'({100*(n_before-len(peaks))/max(n_before,1):.1f}% dropped)')
+    else:
+        print(f'\n  [SNR-GATE] No ppg_snr available — skipping SNR gating')
 
 def clean_rr_intervals(peaks, fs):
     if len(peaks) < 2:
@@ -149,12 +178,11 @@ def run_stage2a(stage1_out):
     print('  STAGE 2A: PPG Pipeline → HR Features')
     print('='*60)
 
-    fs_orig      = stage1_out['fs']          # 15 Hz — the grid rate from stage0
-    fs           = 25                         # upsample PPG to 25 Hz for peak detection
+    fs_orig      = stage1_out['fs']
+    fs           = 25
     motion_mask  = stage1_out['motion_mask']
     t_orig       = stage1_out['time']
 
-    # ── Upsample PPG channels from 15 Hz → 25 Hz ─────────────────
     t_25 = np.linspace(t_orig[0], t_orig[-1],
                        int((t_orig[-1] - t_orig[0]) * fs))
 
@@ -166,14 +194,11 @@ def run_stage2a(stage1_out):
     ppg_red_up   = _upsample(stage1_out['ppg_red'])
     ppg_green_up = _upsample(stage1_out['ppg_green'])
 
-    # motion_mask is per 5s window — window count stays the same,
-    # only sample count per window changes (75 → 125 samples)
     window_times_25 = [i * 5.0 for i in range(len(motion_mask))]
 
     print(f'\n  [UP]    PPG upsampled : {fs_orig} Hz → {fs} Hz')
     print(f'          New samples    : {len(t_25)}')
 
-    # ── Step 1: Bandpass 0.5–4 Hz ────────────────────────────────
     ir_bp  = butter_bandpass(ppg_ir_up,    0.5, 4.0, fs)
     red_bp = butter_bandpass(ppg_red_up,   0.5, 4.0, fs)
     grn_bp = butter_bandpass(ppg_green_up, 0.5, 4.0, fs)
@@ -182,12 +207,10 @@ def run_stage2a(stage1_out):
     print(f'          Green std  : {grn_bp.std():.4f}')
     print(f'          Green range: [{grn_bp.min():.1f}, {grn_bp.max():.1f}]')
 
-    # ── Step 2: SVD motion removal ────────────────────────────────
     grn_clean = svd_motion_removal(
         ir_bp, red_bp, grn_bp, motion_mask, window_times_25, fs
     )
 
-    # ── Normalize ─────────────────────────────────────────────────
     std = grn_clean.std()
     if std > 0:
         grn_norm = (grn_clean - grn_clean.mean()) / std
@@ -198,6 +221,29 @@ def run_stage2a(stage1_out):
 
     # ── Step 3: Peak detection at 25 Hz ──────────────────────────
     peaks, wd, m = detect_peaks_heartpy(grn_norm, fs)
+
+    # ── Drop peaks falling inside poor-SNR windows ────────────────
+    # stage1_out['ppg_snr'] is computed at fs_orig (15 Hz) in 5s windows.
+    # peaks are indices into the 25 Hz upsampled signal, so convert
+    # each peak's time back to a window index using the 5s window size.
+    ppg_snr = stage1_out.get('ppg_snr')
+    if ppg_snr is not None and len(ppg_snr) > 0:
+        window_sec = 5.0
+        n_before = len(peaks)
+
+        peak_times_sec = peaks / fs
+        window_idx = np.clip(
+            (peak_times_sec // window_sec).astype(int),
+            0, len(ppg_snr) - 1
+        )
+        good_window = ppg_snr[window_idx] > PPG_SNR_THRESHOLD
+        peaks = peaks[good_window]
+
+        print(f'\n  [SNR-GATE] Peaks before: {n_before}  '
+              f'after dropping poor-SNR-window peaks: {len(peaks)}  '
+              f'({100*(n_before-len(peaks))/max(n_before,1):.1f}% dropped)')
+    else:
+        print(f'\n  [SNR-GATE] No ppg_snr available — skipping SNR gating')
 
     # ── Step 4: RR cleaning ───────────────────────────────────────
     peaks_clean, ibi_clean = clean_rr_intervals(peaks, fs)
