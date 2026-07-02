@@ -65,6 +65,26 @@ def run_stage4(stage3_out):
     print(f'\n  [CLASSIFY] Running predict_stress() ...')
     label, prob, detail = predict_stress(features, baseline=baseline)
 
+    # # LDA classifier
+    # print(f'\n  [CLASSIFY] Running predict_stress_lda() ...')
+    # try:
+    #     lda_label, lda_conf, lda_detail = predict_stress_lda(features, baseline=baseline)
+    # except FileNotFoundError:
+    #     lda_label, lda_conf, lda_detail = None, None, {'reason': 'lda_model.npz not found — run train/train_lda.py first'}
+
+    # result_str = 'STRESS' if label == 1 else 'CALM'
+    # lda_str    = lda_label.upper() if lda_label else 'N/A'
+    # print(f'\n  {"="*50}')
+    # print(f'  THRESHOLD  :  {result_str}  (conf {prob:.2f})')
+    # if lda_conf is not None:
+    #     print(f'  LDA        :  {lda_str}  (conf {lda_conf:.2f})')
+    # else:
+    #     print(f'  LDA        :  {lda_str}')
+    # print(f'  {"="*50}')
+
+    # print('\n  Stage 4 complete.')
+    # print('='*60)
+    
     # LDA classifier
     print(f'\n  [CLASSIFY] Running predict_stress_lda() ...')
     try:
@@ -82,25 +102,32 @@ def run_stage4(stage3_out):
         print(f'  LDA        :  {lda_str}')
     print(f'  {"="*50}')
 
-    print('\n  Stage 4 complete.')
-    print('='*60)
-
+    # return {
+    #     **stage3_out,
+    #     'features'   : features,
+    #     'label'      : label,
+    #     'confidence' : prob,
+    #     'detail'     : detail,
+    #     'lda_label'  : lda_label,
+    #     'lda_conf'   : lda_conf,
+    #     'lda_detail' : lda_detail,
+    # }
+    
     return {
         **stage3_out,
         'features'   : features,
         'label'      : label,
         'confidence' : prob,
         'detail'     : detail,
-        'lda_label'  : lda_label,
-        'lda_conf'   : lda_conf,
-        'lda_detail' : lda_detail,
     }
 
 
 if __name__ == '__main__':
+    from pipeline.stage5_lda_classify import run_stage5
     s0  = run_stage0()
     s1  = run_stage1(s0)
     s2a = run_stage2a(s1)
     s2b = run_stage2b(s2a)
     s3  = run_stage3(s2b)
     s4  = run_stage4(s3)
+    s5  = run_stage5(s4)

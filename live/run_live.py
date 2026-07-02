@@ -15,6 +15,7 @@ import requests
 
 from live.emotibit_capture  import detect_emotibit, capture_session
 from models.threshold_stress import load_baseline
+from pipeline.stage5_lda_classify import run_stage5   # add this import at the top
 
 BASE_PATH        = r'D:\Emotibit-Data\live_sessions'
 BASELINE_SECONDS = 60
@@ -272,6 +273,8 @@ def _process_window(board, session_path, window_num, logger):
 
     from pipeline.stage4_classify import run_stage4
     s4 = run_stage4(s3)
+    s5 = run_stage5(s4)   # add this line
+
 
     # ── Context + POST ────────────────────────────────────────────
     from agent.context_builder import build_context

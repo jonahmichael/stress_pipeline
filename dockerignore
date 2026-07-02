@@ -1,0 +1,47 @@
+# ── .dockerignore ─────────────────────────────────────────────────────────────
+# Keeps the build context small and prevents secrets / runtime state
+# from being baked into the image.
+
+# Python bytecode
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Virtual environment — dependencies are installed fresh in the image
+venv/
+
+# Secrets — pass via --env-file at runtime, never bake into image
+.env
+
+# Raw session data — mount as a volume at runtime
+data/
+
+# Logs — mount as a volume at runtime
+logs/
+
+# Excluded sessions scratch folder
+excluded_sessions/
+
+# Backup model files (the canonical model is models/lda_model.npz)
+models/lda_model_n5_0.741.npz
+models/lda_training_report_n5_v2.json
+models/lda_training_report_n5_0.741.json
+
+# Runtime-written baseline (changes every session — mount models/ as volume)
+models/baseline_stats.json
+
+# Stale agent context windows
+agent/context_window_*.json
+
+# Hexoskin scratch data
+hexoskin/
+
+# Git internals
+.git/
+.gitignore
+
+# Editor / OS
+.vscode/
+*.DS_Store
+Thumbs.db

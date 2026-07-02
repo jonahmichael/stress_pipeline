@@ -1,0 +1,299 @@
+{
+  "classification_type": "binary (calm vs stress)",
+  "label_remap": {
+    "low": "calm",
+    "medium": "stress",
+    "high": "stress"
+  },
+  "validation_mode": "leave-one-subject-out",
+  "accuracy": 0.7407407407407407,
+  "confusion_matrix": {
+    "calm": {
+      "calm": 9,
+      "stress": 0
+    },
+    "stress": {
+      "calm": 7,
+      "stress": 11
+    }
+  },
+  "n_rows_used": 27,
+  "n_rows_dropped_for_nan": 3,
+  "dropped_session_ids": [
+    "seetha_02_low",
+    "seetha_02_medium",
+    "seetha_02_high"
+  ],
+  "per_fold_results": [
+    {
+      "held_out": "anugraha",
+      "session_id": "anugraha_01_low",
+      "actual": "calm",
+      "predicted": "calm",
+      "scores": {
+        "calm": -2.1972245773362196,
+        "stress": -5.1825888399397995
+      }
+    },
+    {
+      "held_out": "anugraha",
+      "session_id": "anugraha_01_medium",
+      "actual": "stress",
+      "predicted": "stress",
+      "scores": {
+        "calm": -2.1972245773362196,
+        "stress": 0.9633790470040301
+      }
+    },
+    {
+      "held_out": "anugraha",
+      "session_id": "anugraha_01_high",
+      "actual": "stress",
+      "predicted": "stress",
+      "scores": {
+        "calm": -2.1972245773362196,
+        "stress": 7.459715615926688
+      }
+    },
+    {
+      "held_out": "anugraha",
+      "session_id": "anugraha_02_low",
+      "actual": "calm",
+      "predicted": "calm",
+      "scores": {
+        "calm": -2.1972245773362196,
+        "stress": -5.1825888399397995
+      }
+    },
+    {
+      "held_out": "anugraha",
+      "session_id": "anugraha_02_medium",
+      "actual": "stress",
+      "predicted": "stress",
+      "scores": {
+        "calm": -2.1972245773362196,
+        "stress": -1.2907274691405548
+      }
+    },
+    {
+      "held_out": "anugraha",
+      "session_id": "anugraha_02_high",
+      "actual": "stress",
+      "predicted": "stress",
+      "scores": {
+        "calm": -2.1972245773362196,
+        "stress": 0.541221498948301
+      }
+    },
+    {
+      "held_out": "iniya",
+      "session_id": "iniya_01_low",
+      "actual": "calm",
+      "predicted": "calm",
+      "scores": {
+        "calm": -2.1972245773362196,
+        "stress": -4.281819499584052
+      }
+    },
+    {
+      "held_out": "iniya",
+      "session_id": "iniya_01_medium",
+      "actual": "stress",
+      "predicted": "calm",
+      "scores": {
+        "calm": -2.1972245773362196,
+        "stress": -3.3127079762222422
+      }
+    },
+    {
+      "held_out": "iniya",
+      "session_id": "iniya_01_high",
+      "actual": "stress",
+      "predicted": "calm",
+      "scores": {
+        "calm": -2.1972245773362196,
+        "stress": -7.291162788170948
+      }
+    },
+    {
+      "held_out": "iniya",
+      "session_id": "iniya_02_low",
+      "actual": "calm",
+      "predicted": "calm",
+      "scores": {
+        "calm": -2.1972245773362196,
+        "stress": -4.281819499584052
+      }
+    },
+    {
+      "held_out": "iniya",
+      "session_id": "iniya_02_medium",
+      "actual": "stress",
+      "predicted": "stress",
+      "scores": {
+        "calm": -2.1972245773362196,
+        "stress": 4.796341844393293
+      }
+    },
+    {
+      "held_out": "iniya",
+      "session_id": "iniya_02_high",
+      "actual": "stress",
+      "predicted": "stress",
+      "scores": {
+        "calm": -2.1972245773362196,
+        "stress": 6.461937931960778
+      }
+    },
+    {
+      "held_out": "seetha",
+      "session_id": "seetha_01_low",
+      "actual": "calm",
+      "predicted": "calm",
+      "scores": {
+        "calm": -2.1972245773362196,
+        "stress": -6.666855150294317
+      }
+    },
+    {
+      "held_out": "seetha",
+      "session_id": "seetha_01_medium",
+      "actual": "stress",
+      "predicted": "calm",
+      "scores": {
+        "calm": -2.1972245773362196,
+        "stress": -12.662211402127467
+      }
+    },
+    {
+      "held_out": "seetha",
+      "session_id": "seetha_01_high",
+      "actual": "stress",
+      "predicted": "stress",
+      "scores": {
+        "calm": -2.1972245773362196,
+        "stress": 20.300732860830223
+      }
+    },
+    {
+      "held_out": "sudiksha",
+      "session_id": "sudiksha_01_low",
+      "actual": "calm",
+      "predicted": "calm",
+      "scores": {
+        "calm": -2.1972245773362196,
+        "stress": -14.415955412163905
+      }
+    },
+    {
+      "held_out": "sudiksha",
+      "session_id": "sudiksha_01_medium",
+      "actual": "stress",
+      "predicted": "calm",
+      "scores": {
+        "calm": -2.1972245773362196,
+        "stress": -26.505730973619272
+      }
+    },
+    {
+      "held_out": "sudiksha",
+      "session_id": "sudiksha_01_high",
+      "actual": "stress",
+      "predicted": "stress",
+      "scores": {
+        "calm": -2.1972245773362196,
+        "stress": 12.926983565371417
+      }
+    },
+    {
+      "held_out": "sudiksha",
+      "session_id": "sudiksha_02_low",
+      "actual": "calm",
+      "predicted": "calm",
+      "scores": {
+        "calm": -2.1972245773362196,
+        "stress": -14.415955412163905
+      }
+    },
+    {
+      "held_out": "sudiksha",
+      "session_id": "sudiksha_02_medium",
+      "actual": "stress",
+      "predicted": "calm",
+      "scores": {
+        "calm": -2.1972245773362196,
+        "stress": -15.852698310911075
+      }
+    },
+    {
+      "held_out": "sudiksha",
+      "session_id": "sudiksha_02_high",
+      "actual": "stress",
+      "predicted": "calm",
+      "scores": {
+        "calm": -2.1972245773362196,
+        "stress": -10.731563520786333
+      }
+    },
+    {
+      "held_out": "tamil",
+      "session_id": "tamil_01_low",
+      "actual": "calm",
+      "predicted": "calm",
+      "scores": {
+        "calm": -2.1972245773362196,
+        "stress": -8.514183887998783
+      }
+    },
+    {
+      "held_out": "tamil",
+      "session_id": "tamil_01_medium",
+      "actual": "stress",
+      "predicted": "stress",
+      "scores": {
+        "calm": -2.1972245773362196,
+        "stress": 18.45190119812929
+      }
+    },
+    {
+      "held_out": "tamil",
+      "session_id": "tamil_01_high",
+      "actual": "stress",
+      "predicted": "stress",
+      "scores": {
+        "calm": -2.1972245773362196,
+        "stress": 66.38757050737065
+      }
+    },
+    {
+      "held_out": "tamil",
+      "session_id": "tamil_02_low",
+      "actual": "calm",
+      "predicted": "calm",
+      "scores": {
+        "calm": -2.1972245773362196,
+        "stress": -8.514183887998783
+      }
+    },
+    {
+      "held_out": "tamil",
+      "session_id": "tamil_02_medium",
+      "actual": "stress",
+      "predicted": "stress",
+      "scores": {
+        "calm": -2.1972245773362196,
+        "stress": 0.31055123403325646
+      }
+    },
+    {
+      "held_out": "tamil",
+      "session_id": "tamil_02_high",
+      "actual": "stress",
+      "predicted": "calm",
+      "scores": {
+        "calm": -2.1972245773362196,
+        "stress": -11.763879719180922
+      }
+    }
+  ]
+}

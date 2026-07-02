@@ -238,7 +238,47 @@ def _print_result(label, confidence, scores, detail):
     print(f'  Confidence : {confidence:.2f}')
     print(f'  {"─"*52}')
 
+def run_stage5(stage4_out):
+    print('\n' + '='*60)
+    print('  STAGE 5: Fisher LDA Classification')
+    print('='*60)
 
+    features = stage4_out['features']
+    baseline = stage4_out.get('baseline')
+    if baseline is None:
+        from models.threshold_stress import load_baseline
+        baseline = load_baseline()
+
+    try:
+        lda_label, lda_conf, lda_detail = predict_stress_lda(features, baseline=baseline)
+    except FileNotFoundError:
+        lda_label  = None
+        lda_conf   = None
+        lda_detail = {'reason': 'lda_model.npz not found — run train/train_lda.py first'}
+        print('  ⚠ LDA model not found. Run train/train_lda.py first.')
+
+    lda_str    = lda_label.upper() if lda_label else 'N/A'
+    thresh_str = 'STRESS' if stage4_out['label'] == 1 else 'CALM'
+
+    print(f'\n  {"="*50}')
+    print(f'  THRESHOLD  :  {thresh_str}  (conf {stage4_out["confidence"]:.2f})')
+    if lda_conf is not None:
+        print(f'  LDA        :  {lda_str}  (conf {lda_conf:.2f})')
+    else:
+        print(f'  LDA        :  {lda_str}')
+    print(f'  {"="*50}')
+
+    print('\n  Stage 5 complete.')
+    print('='*60)
+
+    return {
+        **stage4_out,
+        'lda_label' : lda_label,
+        'lda_conf'  : lda_conf,
+        'lda_detail': lda_detail,
+    }
+    
+    
 if __name__ == '__main__':
     # Quick smoke test using fabricated values — NOT a real session.
     # Run this only to confirm the model loads and the shapes line up.
